@@ -80,9 +80,18 @@ SUPABASE_DB_URL still has the placeholder password in it.
 
 const sql = readFileSync(join(here, 'setup.sql'), 'utf8');
 
-// Supabase terminates unencrypted connections, and Node's default trust store
-// verifies their certificate, so no custom CA and no disabled verification.
-const client = new pg.Client({ connectionString: url, ssl: { rejectUnauthorized: true } });
+// Supabase signs database certificates with its own root, which is not in
+// Node's default trust store -- so a plain connection fails with "self-signed
+// certificate in certificate chain".
+//
+// The fix is to trust that one root, NOT to set rejectUnauthorized: false.
+// Turning verification off still encrypts, but authenticates nothing: anyone
+// able to intercept the connection could present their own certificate and read
+// the database password out of the handshake. prod-ca-2021.crt is the file the
+// dashboard links to under Database Settings -> SSL configuration, fetched over
+// HTTPS from Supabase rather than from the server being verified.
+const ca = readFileSync(join(here, 'prod-ca-2021.crt'), 'utf8');
+const client = new pg.Client({ connectionString: url, ssl: { ca, rejectUnauthorized: true } });
 
 // Never echo the URL itself; the password is in it.
 const host = (() => {
@@ -97,10 +106,11 @@ try {
   await client.connect();
 } catch (err) {
   console.error(`Could not connect to ${host}.\n  ${err.message}`);
-  if (/self-signed|certificate/i.test(err.message)) {
+  if (/self-signed|certificate|unable to verify/i.test(err.message)) {
     console.error(
-      '\nThat looks like a TLS trust problem rather than a wrong password.\n' +
-        'Check you are using the direct connection host, not a proxy.',
+      '\nThat is a certificate problem, not a wrong password.\n' +
+        'supabase/prod-ca-2021.crt may be out of date -- the dashboard links to\n' +
+        'the current one under Database Settings -> SSL configuration.',
     );
   }
   process.exit(1);

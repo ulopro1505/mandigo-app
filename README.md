@@ -71,6 +71,14 @@ Rebuilds `setup.sql` and applies it to the live project in one transaction.
 Needs `SUPABASE_DB_URL` in a gitignored `.env.local` at the repo root -- the
 command prints exactly where to find it if it is missing.
 
+The connection is verified against `supabase/prod-ca-2021.crt`, the root
+certificate the dashboard links to under **Database Settings → SSL
+configuration**. Supabase signs database certificates with its own root, which
+is not in Node's default trust store, so without it the connection fails as
+"self-signed certificate in certificate chain". Trust that one root; never
+reach for `rejectUnauthorized: false`, which keeps the encryption but verifies
+nothing and would expose the database password to anyone on the path.
+
 > That connection string contains the **database password**, which is a
 > different secret from the anon key and far more powerful. It belongs only in
 > `.env.local` at the repo root, never in either app's env file.
