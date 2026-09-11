@@ -45,7 +45,26 @@ echo "==> Checking the build is sound before shipping it"
 npm test
 
 echo "==> Building the member app (static)"
-( cd apps/mobile && npx expo export --platform web )
+# --clear because Metro will happily reuse a cached bundle built with different
+# EXPO_PUBLIC_ values. That shipped a placeholder Supabase URL to production
+# once; the site loaded fine and every sign-in failed with "Failed to fetch".
+( cd apps/mobile && rm -rf dist && npx expo export --platform web --clear )
+
+# EXPO_PUBLIC_ values are baked in at build time, so a wrong one is invisible
+# until a user tries to sign in. Check the artefact, not the intention.
+# tr strips surrounding quotes and the carriage return a Windows-edited .env
+# leaves on the end of the line.
+EXPECTED_URL="$(grep -E '^EXPO_PUBLIC_SUPABASE_URL=' apps/mobile/.env | cut -d= -f2- | tr -d '[:cntrl:]' | tr -d '"')"
+if [[ -z "$EXPECTED_URL" ]]; then
+  echo "apps/mobile/.env has no EXPO_PUBLIC_SUPABASE_URL" >&2
+  exit 1
+fi
+if ! grep -rqF "$EXPECTED_URL" apps/mobile/dist/_expo/static/js/web/; then
+  echo "The member app bundle does not contain ${EXPECTED_URL}." >&2
+  echo "Its Supabase credentials did not get baked in -- sign-in would fail." >&2
+  exit 1
+fi
+echo "    bundle points at ${EXPECTED_URL}"
 
 echo "==> Building the coach panel (standalone)"
 ( cd apps/backoffice && npx next build )
