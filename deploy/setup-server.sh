@@ -1,20 +1,22 @@
 #!/usr/bin/env bash
 # One-time server setup. Run this ON THE VPS as root, once.
 #
-#   curl -fsSL https://raw.githubusercontent.com/<you>/mandigo/main/deploy/setup-server.sh | bash -s -- app.example.com admin.example.com you@example.com
+#   sudo bash deploy/setup-server.sh mandigo.fit you@mandigo.fit
 #
-# or, if you copied the repo up:
-#
-#   sudo bash deploy/setup-server.sh app.example.com admin.example.com you@example.com
+# Serves the member app on the bare domain (and www), the coach panel on
+# admin.<domain>.
 #
 # Installs Node, nginx and certbot, creates an unprivileged service account, and
 # issues TLS certificates. It does not deploy any code -- deploy.sh does that.
 
 set -euo pipefail
 
-APP_HOST="${1:?usage: setup-server.sh <app-host> <admin-host> <email>}"
-ADMIN_HOST="${2:?usage: setup-server.sh <app-host> <admin-host> <email>}"
-EMAIL="${3:?usage: setup-server.sh <app-host> <admin-host> <email>}"
+DOMAIN="${1:?usage: setup-server.sh <domain> <email>   e.g. mandigo.fit you@mandigo.fit}"
+EMAIL="${2:?usage: setup-server.sh <domain> <email>   e.g. mandigo.fit you@mandigo.fit}"
+
+APP_HOST="$DOMAIN"
+WWW_HOST="www.$DOMAIN"
+ADMIN_HOST="admin.$DOMAIN"
 
 SERVICE_USER=mandigo
 REMOTE_DIR=/srv/mandigo
@@ -63,7 +65,7 @@ cat > /etc/nginx/sites-available/mandigo <<NGINX
 server {
     listen 80;
     listen [::]:80;
-    server_name ${APP_HOST};
+    server_name ${APP_HOST} ${WWW_HOST};
     root ${REMOTE_DIR}/app;
     index index.html;
     location / { try_files \$uri \$uri.html \$uri/ /index.html; }
@@ -143,7 +145,8 @@ echo "==> TLS"
 apt-get install -y -qq certbot python3-certbot-nginx
 # Rewrites the nginx config above to redirect HTTP to HTTPS and renews itself
 # from a timer that the package installs.
-certbot --nginx -d "$APP_HOST" -d "$ADMIN_HOST" \
+# www is included so a visitor who types it is not met with a certificate error.
+certbot --nginx -d "$APP_HOST" -d "$WWW_HOST" -d "$ADMIN_HOST" \
   --non-interactive --agree-tos -m "$EMAIL" --redirect
 
 systemctl reload nginx

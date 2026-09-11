@@ -4,7 +4,7 @@ Two things get served:
 
 | | |
 | --- | --- |
-| `app.<your-domain>` | The member app — static files from the Expo web build |
+| `<your-domain>` and `www.` | The member app — static files from the Expo web build |
 | `admin.<your-domain>` | The coach panel — a Node process behind nginx |
 
 The coach panel cannot be static. It reads the signed-in admin's session
@@ -17,15 +17,17 @@ level security the real boundary rather than a client-side check.
 
 At your domain registrar, add two **A records**:
 
-| Type | Name | Value |
+| Type | Host | Value |
 | --- | --- | --- |
-| A | `app` | your server's IP |
+| A | `@` | your server's IP |
+| A | `www` | your server's IP |
 | A | `admin` | your server's IP |
 
 DNS takes a few minutes to propagate. Check with:
 
 ```bash
-nslookup app.your-domain.com
+nslookup your-domain.com
+nslookup admin.your-domain.com
 ```
 
 Do not run step 3 until both names resolve — Let's Encrypt verifies by
@@ -45,7 +47,7 @@ Set `DOMAIN`, `SERVER_HOST`, and `SERVER_USER` (`root` on a fresh VPS).
 Copy the repo to the server and run:
 
 ```bash
-sudo bash deploy/setup-server.sh app.your-domain.com admin.your-domain.com you@your-domain.com
+sudo bash deploy/setup-server.sh your-domain.com you@your-domain.com
 ```
 
 It installs Node 22, nginx and certbot, creates a `mandigo` service account with
@@ -68,8 +70,8 @@ systemctl restart mandigo-backoffice
 Supabase rejects auth redirects to URLs it does not know, so sign-in appears to
 work and then bounces. In **Authentication → URL Configuration**:
 
-- **Site URL**: `https://app.your-domain.com`
-- **Redirect URLs**: add both `https://app.your-domain.com/**` and
+- **Site URL**: `https://your-domain.com`
+- **Redirect URLs**: add both `https://your-domain.com/**` and
   `https://admin.your-domain.com/**`
 
 ## 5. Deploy

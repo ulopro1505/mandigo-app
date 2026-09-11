@@ -74,7 +74,7 @@ $SSH "systemctl restart mandigo-backoffice"
 
 echo "==> Health check"
 sleep 2
-for host in "app.${DOMAIN}" "admin.${DOMAIN}"; do
+for host in "${DOMAIN}" "admin.${DOMAIN}"; do
   code="$(curl -s -o /dev/null -w '%{http_code}' "https://${host}/" || echo 000)"
   # The panel bounces anonymous visitors to /login, so a redirect is a pass.
   if [[ "$code" =~ ^(200|30[0-9])$ ]]; then
@@ -88,5 +88,5 @@ done
 
 echo
 echo "Live:"
-echo "  Member app   https://app.${DOMAIN}"
+echo "  Member app   https://${DOMAIN}"
 echo "  Coach panel  https://admin.${DOMAIN}"
