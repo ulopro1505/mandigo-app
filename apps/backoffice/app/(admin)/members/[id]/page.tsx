@@ -191,8 +191,8 @@ export default async function MemberDetailPage({
               const isToday = date === today;
 
               return (
-                <li key={date} className="flex items-start gap-4 px-5 py-3">
-                  <span className="w-28 shrink-0 pt-0.5">
+                <li key={date} className="flex items-start gap-3 px-4 py-3 sm:gap-4 sm:px-5">
+                  <span className="w-20 shrink-0 pt-0.5 sm:w-28">
                     <span
                       className={`block text-sm font-medium ${isToday ? 'text-brand' : ''}`}
                     >
@@ -448,7 +448,7 @@ export default async function MemberDetailPage({
           <Card padded={false}>
             <ul className="divide-y divide-border">
               {tasks.map((t) => (
-                <li key={t.id} className="flex items-center gap-4 px-5 py-3.5">
+                <li key={t.id} className="flex items-center gap-3 px-4 py-3.5 sm:gap-4 sm:px-5">
                   <span className="min-w-0 flex-1">
                     <span className="block truncate text-sm">{t.title}</span>
                     {t.scheduled_for ? (

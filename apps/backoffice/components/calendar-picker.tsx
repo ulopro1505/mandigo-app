@@ -163,7 +163,7 @@ export function CalendarPicker({
         {open ? (
           <div
             ref={popover}
-            className="absolute left-0 top-full z-20 mt-2 w-80 rounded-2xl border border-border bg-popover p-3 shadow-lg"
+            className="absolute left-0 top-full z-20 mt-2 w-[min(20rem,calc(100vw-2rem))] rounded-2xl border border-border bg-popover p-3 shadow-lg"
           >
             <div className="mb-2 flex items-center justify-between">
               <button

@@ -262,7 +262,7 @@ export function ProgramBuilder({
                           </Badge>
                         </div>
 
-                        <div className="mt-3 grid grid-cols-3 gap-2">
+                        <div className="mt-3 grid grid-cols-3 gap-1.5 sm:gap-2">
                           <label className="block">
                             <span className="mb-1 block text-xs text-muted-foreground">Sets</span>
                             <input
