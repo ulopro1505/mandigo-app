@@ -1,0 +1,18 @@
+{
+  "name": "mandigo",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Mandigo - Personal Performance Operating System",
+  "scripts": {
+    "db:test": "node supabase/tests/rls.test.mjs",
+    "db:bundle": "node supabase/bundle.mjs",
+    "db:deploy": "node supabase/bundle.mjs && node supabase/deploy.mjs",
+    "test": "npm run db:test && npm test --prefix apps/backoffice",
+    "mobile": "npm start --prefix apps/mobile",
+    "backoffice": "npm run dev --prefix apps/backoffice"
+  },
+  "devDependencies": {
+    "@electric-sql/pglite": "^0.3.11",
+    "pg": "^8.23.0"
+  }
+}
