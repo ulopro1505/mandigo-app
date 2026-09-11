@@ -85,6 +85,11 @@ bash deploy/deploy.sh
 It runs the tests, builds both apps, uploads them, restarts the panel, and
 checks both URLs answer. Run it again for every change.
 
+Uploads go over `tar | ssh` rather than rsync, which Git Bash on Windows does
+not ship. Each one lands in a fresh directory and is swapped in at the end, so a
+half-uploaded site is never the one being served and a file deleted from the
+repo does not linger on the server.
+
 ---
 
 ## When something is wrong

@@ -5,6 +5,11 @@
 #
 # Run from your laptop, from the repo root. Reads deploy/deploy.env for the
 # server address. Safe to run as often as you like.
+#
+# Transfers use tar over ssh rather than rsync: rsync is not present in Git Bash
+# on Windows, and this needs no extra install. Each upload lands in a fresh
+# directory that is swapped in at the end, so a half-uploaded site is never the
+# one being served, and files deleted from the repo do not linger on the server.
 
 set -euo pipefail
 
@@ -23,7 +28,13 @@ source deploy/deploy.env
 : "${SERVER_USER:?set SERVER_USER in deploy/deploy.env}"
 REMOTE_DIR="${REMOTE_DIR:-/srv/mandigo}"
 
-SSH="ssh ${SERVER_USER}@${SERVER_HOST}"
+if [[ "$SERVER_HOST" == REPLACE_* ]]; then
+  echo "SERVER_HOST is still a placeholder -- put the server's IP in deploy/deploy.env." >&2
+  exit 1
+fi
+
+SSH_TARGET="${SERVER_USER}@${SERVER_HOST}"
+SSH="ssh ${SSH_TARGET}"
 
 # Everything below assumes SERVER_USER can chown and restart services. On a
 # fresh VPS that is root; otherwise use a sudo user and prefix these with sudo.
@@ -58,33 +69,50 @@ if [[ -d apps/backoffice/public ]]; then
   cp -r apps/backoffice/public "$STANDALONE/public"
 fi
 
-echo "==> Uploading"
-# --delete so a file removed from the repo is removed from the server too;
-# without it a deleted route lingers and keeps serving.
-rsync -az --delete apps/mobile/dist/ "${SERVER_USER}@${SERVER_HOST}:${REMOTE_DIR}/app/"
-rsync -az --delete "$STANDALONE/" "${SERVER_USER}@${SERVER_HOST}:${REMOTE_DIR}/backoffice/"
+# Streams a directory into <remote>/<name>, replacing whatever was there.
+upload() {
+  local src="$1" name="$2"
+  local dest="${REMOTE_DIR}/${name}"
+  echo "    ${name} <- ${src}"
+  tar -czf - -C "$src" . | $SSH "
+    set -e
+    rm -rf '${dest}.new' '${dest}.old'
+    mkdir -p '${dest}.new'
+    tar -xzf - -C '${dest}.new'
+    if [ -d '${dest}' ]; then mv '${dest}' '${dest}.old'; fi
+    mv '${dest}.new' '${dest}'
+    rm -rf '${dest}.old'
+    chown -R mandigo:mandigo '${dest}'
+  "
+}
 
-echo "==> Handing the files to the service account"
-# rsync arrives as the SSH user; the app runs as `mandigo`, which has a nologin
-# shell precisely so nobody can sign in as it. So ownership is fixed afterwards.
-$SSH "chown -R mandigo:mandigo ${REMOTE_DIR}/app ${REMOTE_DIR}/backoffice"
+echo "==> Uploading"
+upload apps/mobile/dist app
+upload "$STANDALONE" backoffice
 
 echo "==> Restarting the coach panel"
 $SSH "systemctl restart mandigo-backoffice"
 
 echo "==> Health check"
-sleep 2
+sleep 3
+failed=0
 for host in "${DOMAIN}" "admin.${DOMAIN}"; do
-  code="$(curl -s -o /dev/null -w '%{http_code}' "https://${host}/" || echo 000)"
+  code="$(curl -s -o /dev/null -w '%{http_code}' --max-time 15 "https://${host}/" || echo 000)"
   # The panel bounces anonymous visitors to /login, so a redirect is a pass.
   if [[ "$code" =~ ^(200|30[0-9])$ ]]; then
     echo "    ${host} -> ${code} OK"
   else
     echo "    ${host} -> ${code} FAILED" >&2
-    echo "    journalctl -u mandigo-backoffice -n 50 --no-pager" >&2
-    exit 1
+    failed=1
   fi
 done
+
+if [[ $failed -eq 1 ]]; then
+  echo >&2
+  echo "Check the server:" >&2
+  echo "  ssh ${SSH_TARGET} 'journalctl -u mandigo-backoffice -n 50 --no-pager'" >&2
+  exit 1
+fi
 
 echo
 echo "Live:"
