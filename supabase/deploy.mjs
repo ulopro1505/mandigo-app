@@ -62,6 +62,22 @@ it is not the same secret, and it must never reach either app.
   process.exit(1);
 }
 
+// The generated .env.local ships with a placeholder. Catching it here turns a
+// confusing "password authentication failed" into the actual instruction.
+if (url.includes('REPLACE_WITH_YOUR_DB_PASSWORD')) {
+  console.error(`
+SUPABASE_DB_URL still has the placeholder password in it.
+
+  Open ${join(root, '.env.local')} and replace
+
+    REPLACE_WITH_YOUR_DB_PASSWORD
+
+  with your database password from
+  Supabase -> Project Settings -> Database -> Connection string.
+`);
+  process.exit(1);
+}
+
 const sql = readFileSync(join(here, 'setup.sql'), 'utf8');
 
 // Supabase terminates unencrypted connections, and Node's default trust store
