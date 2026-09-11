@@ -31,17 +31,39 @@ export DEBIAN_FRONTEND=noninteractive
 apt-get update -qq
 apt-get install -y -qq ca-certificates curl gnupg rsync nginx ufw
 
-echo "==> Node.js 22"
-if ! command -v node >/dev/null || [[ "$(node -v)" != v22* ]]; then
+echo "==> Node.js"
+# Next 16 needs Node 20.9 or newer. NodeSource is preferred, but Debian 13 is
+# new enough that their repository may not be ready for it -- so a failure there
+# falls back to Debian's own package and removes the broken apt source rather
+# than leaving the machine unable to run apt-get update.
+node_major() {
+  if command -v node >/dev/null; then node -v | sed 's/^v//; s/\..*//'; else echo 0; fi
+}
+
+if [[ "$(node_major)" -lt 20 ]]; then
   install -d -m 0755 /etc/apt/keyrings
-  curl -fsSL https://deb.nodesource.com/gpgkey/nodesource-repo.gpg.key |
-    gpg --dearmor -o /etc/apt/keyrings/nodesource.gpg
-  echo "deb [signed-by=/etc/apt/keyrings/nodesource.gpg] https://deb.nodesource.com/node_22.x nodistro main" \
-    > /etc/apt/sources.list.d/nodesource.list
-  apt-get update -qq
-  apt-get install -y -qq nodejs
+  if curl -fsSL --max-time 30 https://deb.nodesource.com/gpgkey/nodesource-repo.gpg.key |
+       gpg --dearmor -o /etc/apt/keyrings/nodesource.gpg 2>/dev/null; then
+    echo "deb [signed-by=/etc/apt/keyrings/nodesource.gpg] https://deb.nodesource.com/node_22.x nodistro main" \
+      > /etc/apt/sources.list.d/nodesource.list
+    if ! (apt-get update -qq && apt-get install -y -qq nodejs); then
+      echo "    NodeSource did not work here, falling back to the Debian package"
+      rm -f /etc/apt/sources.list.d/nodesource.list
+      apt-get update -qq
+      apt-get install -y -qq nodejs
+    fi
+  else
+    echo "    NodeSource unreachable, using the Debian package"
+    apt-get install -y -qq nodejs
+  fi
 fi
-node -v
+
+if [[ "$(node_major)" -lt 20 ]]; then
+  echo "Node 20 or newer is required, found $(node -v 2>/dev/null || echo none)." >&2
+  echo "Install it manually, then re-run this script." >&2
+  exit 1
+fi
+echo "    node $(node -v)"
 
 echo "==> Service account"
 # The app runs as this user, not root. A bug in a web app should not be able to
