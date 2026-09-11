@@ -146,6 +146,9 @@ WantedBy=multi-user.target
 UNIT
 
 systemctl daemon-reload
+# enable, not start: the unit cannot come up until backoffice.env has real
+# credentials. Without this the panel survives a deploy but not a reboot.
+systemctl enable mandigo-backoffice >/dev/null
 
 # The app cannot start without its Supabase credentials, so leave a template
 # rather than a unit that crash-loops on first boot.
