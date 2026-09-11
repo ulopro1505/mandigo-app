@@ -141,6 +141,14 @@ update public.profiles set role = 'admin' where email = 'you@example.com';
 
 Now you can sign in to the backoffice.
 
+## Going live
+
+`deploy/README.md` has the full walkthrough. In short: two A records, one
+`setup-server.sh` on the VPS, then `bash deploy/deploy.sh` from your laptop for
+every release. The member app ships as static files; the coach panel runs as a
+Node service behind nginx because its auth and every query it makes are
+server-side.
+
 ## Tests
 
 ```bash

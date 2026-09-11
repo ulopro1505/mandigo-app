@@ -8,6 +8,9 @@ coverage/
 .env.local
 .env.*.local
 
+# Names your server. Not a password, but not the repo's business either.
+deploy/deploy.env
+
 *.log
 .DS_Store
 Thumbs.db
