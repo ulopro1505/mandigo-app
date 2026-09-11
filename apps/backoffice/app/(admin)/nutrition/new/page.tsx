@@ -16,7 +16,6 @@ export default async function NewDietPlanPage({ searchParams }: PageProps<'/nutr
   const { data: members } = await supabase
     .from('profiles')
     .select('*')
-    .eq('role', 'member')
     .order('full_name', { nullsFirst: false });
 
   return (

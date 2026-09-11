@@ -18,7 +18,6 @@ export default async function NewProgramPage({ searchParams }: PageProps<'/progr
     supabase
       .from('profiles')
       .select('*')
-      .eq('role', 'member')
       .order('full_name', { nullsFirst: false }),
   ]);
 

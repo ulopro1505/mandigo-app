@@ -20,7 +20,6 @@ export default async function DietPlanPage({ params }: PageProps<'/nutrition/[id
     supabase
       .from('profiles')
       .select('*')
-      .eq('role', 'member')
       .order('full_name', { nullsFirst: false }),
   ]);
 

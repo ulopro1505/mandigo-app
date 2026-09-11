@@ -41,6 +41,7 @@ export function DietPlanForm({
               {members.map((m) => (
                 <option key={m.id} value={m.id}>
                   {m.full_name ?? m.email}
+                  {m.role === 'admin' ? ' (coach)' : ''}
                 </option>
               ))}
             </select>

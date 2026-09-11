@@ -24,11 +24,7 @@ export default async function ProgramPage({ params }: PageProps<'/programs/[id]'
         .eq('workout_id', id)
         .order('position'),
       supabase.from('exercises').select('*').order('name'),
-      supabase
-        .from('profiles')
-        .select('*')
-        .eq('role', 'member')
-        .order('full_name', { nullsFirst: false }),
+      supabase.from('profiles').select('*').order('full_name', { nullsFirst: false }),
     ]);
 
   if (!program) notFound();
@@ -80,6 +76,7 @@ export default async function ProgramPage({ params }: PageProps<'/programs/[id]'
                   {((members ?? []) as Profile[]).map((m) => (
                     <option key={m.id} value={m.id}>
                       {m.full_name ?? m.email}
+                      {m.role === 'admin' ? ' (coach)' : ''}
                     </option>
                   ))}
                 </select>
