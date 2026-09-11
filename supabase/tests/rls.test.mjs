@@ -225,6 +225,72 @@ r = await as(CARL, `select name from public.workouts where scheduled_date = '202
 check('a dated programme stays hidden from other members', r.ok && r.rows.length === 0,
   r.ok ? `saw ${r.rows.length}` : r.error);
 
+// Training progress. The coach's view of "did they do it" is the session
+// status, and it is derived from the sets rather than set by the app.
+const { rows: sess } = await db.query(`
+  insert into public.workouts (name, user_id, day_of_week) values ('Alice Push', '${ALICE}', 2)
+  returning id
+`);
+const workoutId = sess[0].id;
+await db.exec(`
+  insert into public.workout_exercises (workout_id, exercise_id, position, sets, reps)
+  select '${workoutId}', e.id, row_number() over (order by e.name), 3, '10'
+  from public.exercises e where e.is_global and e.name in ('Bench Press', 'Lat Pulldown');
+`);
+const { rows: sRow } = await db.query(`
+  insert into public.workout_sessions (user_id, workout_id, scheduled_for)
+  values ('${ALICE}', '${workoutId}', current_date) returning id, status
+`);
+const sessionId = sRow[0].id;
+check('a fresh session starts not_started', sRow[0].status === 'not_started', sRow[0].status);
+
+// Finish one of the two exercises: 3 of 6 prescribed sets.
+await db.exec(`
+  insert into public.workout_session_sets (session_id, workout_exercise_id, set_number, is_completed)
+  select '${sessionId}', we.id, g.n, true
+  from public.workout_exercises we, generate_series(1, 3) as g(n)
+  where we.workout_id = '${workoutId}' and we.position = 1;
+`);
+let { rows: mid } = await db.query(`select status from public.workout_sessions where id = '${sessionId}'`);
+check('half-finished reads as in_progress', mid[0].status === 'in_progress', mid[0].status);
+
+// Finish the second exercise too.
+await db.exec(`
+  insert into public.workout_session_sets (session_id, workout_exercise_id, set_number, is_completed)
+  select '${sessionId}', we.id, g.n, true
+  from public.workout_exercises we, generate_series(1, 3) as g(n)
+  where we.workout_id = '${workoutId}' and we.position = 2;
+`);
+let { rows: done } = await db.query(
+  `select status, completed_at, started_at from public.workout_sessions where id = '${sessionId}'`,
+);
+check('every set done flips the session to completed',
+  done[0].status === 'completed' && done[0].completed_at != null && done[0].started_at != null,
+  `${done[0].status}, completed_at=${done[0].completed_at}`);
+
+// Unticking has to walk it back, including the timestamp.
+await db.exec(`
+  delete from public.workout_session_sets
+  where session_id = '${sessionId}'
+    and workout_exercise_id in (
+      select id from public.workout_exercises where workout_id = '${workoutId}' and position = 2
+    );
+`);
+({ rows: mid } = await db.query(
+  `select status, completed_at from public.workout_sessions where id = '${sessionId}'`,
+));
+check('reopening clears the completion stamp',
+  mid[0].status === 'in_progress' && mid[0].completed_at === null,
+  `${mid[0].status}, completed_at=${mid[0].completed_at}`);
+
+r = await as(ADMIN, `select status from public.workout_sessions where id = '${sessionId}'`);
+check('the coach can see a member progress', r.ok && r.rows.length === 1,
+  r.ok ? `saw ${r.rows.length}` : r.error);
+
+r = await as(CARL, `select status from public.workout_sessions where id = '${sessionId}'`);
+check('another member cannot see that progress', r.ok && r.rows.length === 0,
+  r.ok ? `saw ${r.rows.length}` : r.error);
+
 // Diet plans: written by a coach, readable only by the member they are for.
 await db.exec(`
   insert into public.diet_plans (user_id, created_by, title, body) values

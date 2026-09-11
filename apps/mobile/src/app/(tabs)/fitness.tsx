@@ -4,7 +4,7 @@ import { useState } from 'react';
 import { Pressable, RefreshControl, Text, View } from 'react-native';
 
 import { Badge, Card, EmptyState, PageHeader, Screen, SectionTitle, Stat } from '@/components/ui';
-import { fetchMyPrograms } from '@/lib/api';
+import { fetchMyPrograms, fetchRecentSessions } from '@/lib/api';
 import {
   WEEKDAYS,
   isoDayOfWeek,
@@ -29,7 +29,16 @@ export default function FitnessScreen() {
   const [anchor, setAnchor] = useState(today);
 
   const { data, loading, error } = useAsync(() => fetchMyPrograms(), [nonce]);
+  const sessions = useAsync(() => fetchRecentSessions(), [nonce]);
   const programs = (data ?? []) as WithCount[];
+
+  /* Completion is per programme per day: the same weekly programme is finished
+     on Monday and unfinished again the following Monday, so the key has to
+     carry the date. */
+  const statusByKey = new Map(
+    (sessions.data ?? []).map((s) => [`${s.workout_id}|${s.scheduled_for}`, s.status]),
+  );
+  const statusOn = (workoutId: string, date: string) => statusByKey.get(`${workoutId}|${date}`);
 
   /** What the member trains on one date: anything pinned to that exact day,
    *  plus the weekly repeats that land on it. */
@@ -41,14 +50,19 @@ export default function FitnessScreen() {
   const todays = programmesOn(today);
   const unscheduled = programs.filter((p) => p.day_of_week == null && p.scheduled_date == null);
   const days = weekDates(anchor);
-  const totalExercises = programs.reduce(
-    (sum, p) => sum + (p.workout_exercises?.[0]?.count ?? 0),
-    0,
-  );
 
   const count = (p: WithCount) => p.workout_exercises?.[0]?.count ?? 0;
 
-  function ProgramCard({ p, featured = false }: { p: WithCount; featured?: boolean }) {
+  function ProgramCard({
+    p,
+    featured = false,
+    date,
+  }: {
+    p: WithCount;
+    featured?: boolean;
+    date?: string;
+  }) {
+    const state = date ? statusOn(p.id, date) : undefined;
     return (
       <Card accent={featured ? t.brand : undefined} onPress={() => router.push(`/workout/${p.id}`)}>
         <View
@@ -82,7 +96,9 @@ export default function FitnessScreen() {
           <Ionicons name="barbell" size={featured ? 28 : 22} color={t.brand} />
         </View>
 
-        <View style={{ flexDirection: 'row', gap: spacing.sm, marginTop: spacing.lg }}>
+        <View style={{ flexDirection: 'row', gap: spacing.sm, marginTop: spacing.lg, flexWrap: 'wrap' }}>
+          {state === 'completed' ? <Badge label="Done" color={t.green} /> : null}
+          {state === 'in_progress' ? <Badge label="In progress" color={t.amber} /> : null}
           <Badge label={p.difficulty} color={t.blue} />
           <Badge label={`${count(p)} exercises`} color={t.brand} />
         </View>
@@ -107,7 +123,14 @@ export default function FitnessScreen() {
 
       <View style={{ flexDirection: 'row', gap: spacing.md, flexWrap: 'wrap' }}>
         <Stat label="Your programmes" value={String(programs.length)} hint="assigned" />
-        <Stat label="Exercises" value={String(totalExercises)} hint="prescribed" />
+        <Stat
+          label="Done this week"
+          value={String(
+            days.filter((d) => programmesOn(d).some((p) => statusOn(p.id, d) === 'completed'))
+              .length,
+          )}
+          hint={`of ${days.filter((d) => programmesOn(d).length > 0).length} sessions`}
+        />
       </View>
 
       {/* Today / week switch */}
@@ -173,7 +196,7 @@ export default function FitnessScreen() {
           ) : (
             <View style={{ gap: spacing.sm }}>
               {todays.map((p, i) => (
-                <ProgramCard key={p.id} p={p} featured={i === 0} />
+                <ProgramCard key={p.id} p={p} featured={i === 0} date={today} />
               ))}
             </View>
           )}
@@ -324,13 +347,25 @@ export default function FitnessScreen() {
                             padding: spacing.md,
                           }}
                         >
-                          <Ionicons name="barbell-outline" size={18} color={t.brand} />
+                          <Ionicons
+                            name={
+                              statusOn(p.id, date) === 'completed'
+                                ? 'checkmark-circle'
+                                : 'barbell-outline'
+                            }
+                            size={18}
+                            color={statusOn(p.id, date) === 'completed' ? t.green : t.brand}
+                          />
                           <View style={{ flex: 1 }}>
                             <Text style={{ color: t.text, fontSize: 14, fontWeight: '600' }}>
                               {p.name}
                             </Text>
                             <Text style={{ color: t.textMuted, fontSize: 12, marginTop: 2 }}>
-                              {count(p)} exercises
+                              {statusOn(p.id, date) === 'completed'
+                                ? 'Done'
+                                : statusOn(p.id, date) === 'in_progress'
+                                  ? 'In progress'
+                                  : `${count(p)} exercises`}
                               {p.duration_minutes ? ` · ${p.duration_minutes} min` : ''}
                             </Text>
                           </View>

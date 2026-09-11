@@ -24,7 +24,7 @@ export default async function DashboardPage() {
   const supabase = await createClient();
   const today = localToday();
 
-  const [members, tasksToday, recent, programs, plans] = await Promise.all([
+  const [members, tasksToday, recent, programs, plans, doneToday] = await Promise.all([
     supabase.from('profiles').select('*').order('created_at', { ascending: false }),
     supabase.from('tasks').select('id, status').eq('scheduled_for', today),
     supabase
@@ -34,6 +34,11 @@ export default async function DashboardPage() {
       .limit(8),
     supabase.from('workouts').select('id', { count: 'exact', head: true }).not('user_id', 'is', null),
     supabase.from('diet_plans').select('id', { count: 'exact', head: true }).eq('is_active', true),
+    supabase
+      .from('workout_sessions')
+      .select('id', { count: 'exact', head: true })
+      .eq('status', 'completed')
+      .eq('scheduled_for', today),
   ]);
 
   const all = (members.data ?? []) as Profile[];
@@ -71,7 +76,12 @@ export default async function DashboardPage() {
         <Stat label="Diet plans live" value={plans.count ?? 0} icon={<Salad size={16} />} />
       </div>
 
-      <div className="mt-4 grid gap-3 sm:grid-cols-2">
+      <div className="mt-4 grid gap-3 sm:grid-cols-3">
+        <Stat
+          label="Workouts done today"
+          value={doneToday.count ?? 0}
+          icon={<CheckCircle2 size={16} />}
+        />
         <Stat label="Tasks today" value={todays.length} icon={<Activity size={16} />} />
         <Stat
           label="Completed today"

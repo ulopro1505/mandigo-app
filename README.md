@@ -43,6 +43,14 @@ Under the hood that is three tables, not one:
 Assigning a template **copies** it, so editing one member's sets later never
 rewrites the template or anybody else's copy.
 
+When the member ticks an exercise off, the app writes one `workout_session_sets`
+row per prescribed set and a trigger recomputes the parent session's status --
+`not_started` → `in_progress` → `completed`, and back again if they untick
+something. The status is never written by a client: an app that saved the sets
+and then died would otherwise leave a finished workout showing as unfinished on
+the coach's screen, with nothing to notice it by. The coach sees the same state
+on the member's week the moment it changes.
+
 Diet plans are prose rather than rows (`diet_plans`) -- the coach writes the
 programme as they would on paper, and a database trigger makes sure only one
 plan per member is active at a time.

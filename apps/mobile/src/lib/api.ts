@@ -10,6 +10,8 @@ import type {
   TaskCategory,
   Workout,
   WorkoutExercise,
+  WorkoutSession,
+  WorkoutSessionSet,
 } from './types';
 
 /** Local calendar date as YYYY-MM-DD. Avoids toISOString(), which is UTC and
@@ -227,4 +229,80 @@ export async function fetchActiveDietPlan(): Promise<DietPlan | null> {
     .maybeSingle();
   if (error) throw new Error(error.message);
   return (data as DietPlan) ?? null;
+}
+
+/* ------------------------------------------------------- training progress */
+
+/** The member's session for one programme on one day, created on first use.
+ *
+ *  Upserted rather than inserted: a unique index covers (user, workout, day),
+ *  so opening the same workout twice -- or on two devices -- lands on the same
+ *  row instead of forking the member's progress. */
+export async function openSession(userId: string, workoutId: string, date = today()) {
+  const { data, error } = await supabase
+    .from('workout_sessions')
+    .upsert(
+      { user_id: userId, workout_id: workoutId, scheduled_for: date },
+      { onConflict: 'user_id,workout_id,scheduled_for' },
+    )
+    .select('*')
+    .single();
+  if (error) throw new Error(error.message);
+  return data as WorkoutSession;
+}
+
+export async function fetchSessionSets(sessionId: string) {
+  return unwrap<WorkoutSessionSet[]>(
+    await supabase.from('workout_session_sets').select('*').eq('session_id', sessionId),
+  );
+}
+
+/** Marks one prescribed exercise finished, or unfinished.
+ *
+ *  Writes a row per prescribed set rather than one row for the exercise, so the
+ *  session status trigger can compare completed sets against the prescription
+ *  and the data stays meaningful if per-set logging arrives later.
+ *
+ *  The session's status and timestamps are NOT set here -- a database trigger
+ *  derives them. A client that wrote the sets and then died would otherwise
+ *  leave a finished workout showing as in progress on the coach's screen. */
+export async function setExerciseCompleted(
+  sessionId: string,
+  workoutExercise: Pick<WorkoutExercise, 'id' | 'exercise_id' | 'sets'>,
+  done: boolean,
+) {
+  if (!done) {
+    const { error } = await supabase
+      .from('workout_session_sets')
+      .delete()
+      .eq('session_id', sessionId)
+      .eq('workout_exercise_id', workoutExercise.id);
+    if (error) throw new Error(error.message);
+    return;
+  }
+
+  const rows = Array.from({ length: workoutExercise.sets }, (_, i) => ({
+    session_id: sessionId,
+    workout_exercise_id: workoutExercise.id,
+    exercise_id: workoutExercise.exercise_id,
+    set_number: i + 1,
+    is_completed: true,
+    completed_at: new Date().toISOString(),
+  }));
+
+  const { error } = await supabase
+    .from('workout_session_sets')
+    .upsert(rows, { onConflict: 'session_id,workout_exercise_id,set_number' });
+  if (error) throw new Error(error.message);
+}
+
+/** Recent sessions, for the dashboard and the training tab. */
+export async function fetchRecentSessions(limit = 30) {
+  return unwrap<WorkoutSession[]>(
+    await supabase
+      .from('workout_sessions')
+      .select('*')
+      .order('scheduled_for', { ascending: false })
+      .limit(limit),
+  );
 }

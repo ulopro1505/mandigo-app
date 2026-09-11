@@ -138,6 +138,20 @@ export type WorkoutSession = {
   total_volume: number | null;
 };
 
+/** One prescribed set the member ticked off. The parent session's status is
+ *  derived from these rows by a trigger, never written by a client. */
+export type WorkoutSessionSet = {
+  id: string;
+  session_id: string;
+  workout_exercise_id: string | null;
+  exercise_id: string | null;
+  set_number: number;
+  reps_completed: number | null;
+  weight: number | null;
+  is_completed: boolean;
+  completed_at: string | null;
+};
+
 export type Meal = {
   id: string;
   user_id: string | null;

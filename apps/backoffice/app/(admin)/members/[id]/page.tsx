@@ -4,6 +4,7 @@ import {
   ChevronRight,
   Dumbbell,
   ListChecks,
+  CheckCircle2,
   Plus,
   Salad,
   Trash2,
@@ -31,7 +32,7 @@ import {
   updateMemberRole,
 } from '@/lib/actions';
 import { createClient } from '@/lib/supabase/server';
-import type { DietPlan, Profile, Task, Workout } from '@/lib/types';
+import type { DietPlan, Profile, Task, Workout, WorkoutSession } from '@/lib/types';
 import {
   WEEKDAYS,
   isoDayOfWeek,
@@ -55,7 +56,7 @@ export default async function MemberDetailPage({
   const anchor = typeof week === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(week) ? week : todayIso();
   const supabase = await createClient();
 
-  const [profileRes, tasksRes, adminsRes, programsRes, plansRes] = await Promise.all([
+  const [profileRes, tasksRes, adminsRes, programsRes, plansRes, sessionsRes] = await Promise.all([
     supabase.from('profiles').select('*').eq('id', id).single(),
     supabase
       .from('tasks')
@@ -75,6 +76,12 @@ export default async function MemberDetailPage({
       .select('*')
       .eq('user_id', id)
       .order('created_at', { ascending: false }),
+    supabase
+      .from('workout_sessions')
+      .select('*')
+      .eq('user_id', id)
+      .order('scheduled_for', { ascending: false })
+      .limit(200),
   ]);
 
   if (!profileRes.data) notFound();
@@ -88,6 +95,14 @@ export default async function MemberDetailPage({
   const unscheduled = programs.filter((p) => p.day_of_week === null && p.scheduled_date === null);
   const days = weekDates(anchor);
   const today = todayIso();
+
+  /* Completion is per programme per day: a weekly programme finished last
+     Monday is unfinished again this Monday, so the key carries the date. */
+  const sessions = (sessionsRes.data ?? []) as WorkoutSession[];
+  const statusByKey = new Map(
+    sessions.map((x) => [`${x.workout_id}|${x.scheduled_for}`, x.status]),
+  );
+  const statusOn = (workoutId: string, date: string) => statusByKey.get(`${workoutId}|${date}`);
 
   /** What the member trains on one date: anything pinned to that exact day,
    *  plus the weekly repeats that land on it. */
@@ -118,8 +133,14 @@ export default async function MemberDetailPage({
         }
       />
 
-      <div className="grid gap-3 sm:grid-cols-3">
+      <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
         <Stat label="Programmes" value={programs.length} icon={<Dumbbell size={16} />} />
+        <Stat
+          label="Done this week"
+          value={days.filter((d) => programmesOn(d).some((p) => statusOn(p.id, d) === 'completed')).length}
+          unit={`of ${days.filter((d) => programmesOn(d).length > 0).length}`}
+          icon={<CheckCircle2 size={16} />}
+        />
         <Stat label="Tasks completed" value={completed} unit={`of ${tasks.length}`} />
         <Stat label="Timezone" value={member.timezone} />
       </div>
@@ -194,7 +215,13 @@ export default async function MemberDetailPage({
                             className="flex flex-1 flex-wrap items-center gap-2 transition hover:opacity-80"
                           >
                             <span className="text-sm font-medium">{p.name}</span>
-                            <Badge tone="brand">{p.type}</Badge>
+                            {statusOn(p.id, date) === 'completed' ? (
+                              <Badge tone="good">done</Badge>
+                            ) : statusOn(p.id, date) === 'in_progress' ? (
+                              <Badge tone="warn">in progress</Badge>
+                            ) : (
+                              <Badge tone="brand">{p.type}</Badge>
+                            )}
                             {p.day_of_week ? <Badge tone="blue">weekly</Badge> : null}
                             <span className="tabular text-xs text-muted-foreground">
                               {p.workout_exercises[0]?.count ?? 0} exercises
