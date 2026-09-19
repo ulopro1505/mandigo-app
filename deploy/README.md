@@ -54,7 +54,19 @@ It installs Node 22, nginx and certbot, creates a `mandigo` service account with
 no login shell, opens only SSH and HTTP/HTTPS in the firewall, and issues TLS
 certificates that renew themselves.
 
-Then fill in the Supabase credentials it left a template for:
+The Supabase credentials come from your laptop: put them in
+`apps/backoffice/.env.local` and `deploy/deploy.sh` copies them up on every
+deploy (`deploy/sync-env.sh` does it on its own if you want to push a key
+without redeploying). Values move as bytes -- nothing prints them, and they are
+piped over stdin rather than passed as an ssh argument, where `ps` on the server
+would show them.
+
+Only `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_ANON_KEY` and
+`SUPABASE_SERVICE_ROLE_KEY` are sent. `SUPABASE_DB_URL` deliberately is not: it
+is the database password, and it is only needed to run migrations from your own
+machine.
+
+If you would rather edit it on the server by hand:
 
 ```bash
 nano /srv/mandigo/backoffice.env

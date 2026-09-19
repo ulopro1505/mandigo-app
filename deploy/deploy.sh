@@ -125,8 +125,11 @@ echo "==> Uploading"
 upload apps/mobile/dist app
 upload "$STANDALONE" backoffice
 
-echo "==> Restarting the coach panel"
-$SSH "systemctl restart mandigo-backoffice"
+# Keeps the server's environment in step with apps/backoffice/.env.local, so
+# adding a key locally is the whole job -- and restarts the service, which the
+# new code needs anyway.
+echo "==> Syncing the panel environment"
+bash deploy/sync-env.sh
 
 echo "==> Health check"
 sleep 3
