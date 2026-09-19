@@ -6,8 +6,10 @@ import {
   ListChecks,
   CheckCircle2,
   Plus,
+  KeyRound,
   Salad,
   Trash2,
+  UserCog,
 } from 'lucide-react';
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
@@ -27,8 +29,11 @@ import { ConfirmSubmit } from '@/components/confirm-submit';
 import {
   assignCoach,
   assignTask,
+  deleteMemberAccount,
   deleteProgram,
   deleteTask,
+  setMemberPassword,
+  updateMemberAccount,
   updateMemberRole,
 } from '@/lib/actions';
 import { createClient } from '@/lib/supabase/server';
@@ -346,6 +351,77 @@ export default async function MemberDetailPage({
         ) : null}
       </div>
 
+      {/* Account */}
+      <div className="mt-8">
+        <SectionHeader title="Account" icon={<UserCog size={16} />} />
+        <div className="grid gap-3 lg:grid-cols-2">
+          <Card>
+            <h2 className="mb-1 font-semibold">Name and sign-in email</h2>
+            <p className="mb-4 text-sm text-muted-foreground">
+              Changing the email changes what they sign in with, immediately.
+            </p>
+            <form action={updateMemberAccount} className="space-y-4">
+              <input type="hidden" name="id" value={member.id} />
+              <Field label="Full name">
+                <input
+                  name="full_name"
+                  defaultValue={member.full_name ?? ''}
+                  placeholder="Ada Lovelace"
+                  className={inputClass}
+                />
+              </Field>
+              <Field label="Email">
+                <input
+                  name="email"
+                  type="email"
+                  defaultValue={member.email}
+                  required
+                  className={inputClass}
+                />
+              </Field>
+              <button type="submit" className={buttonClass('secondary')}>
+                Save account
+              </button>
+            </form>
+          </Card>
+
+          <Card>
+            <h2 className="mb-1 font-semibold">Set a password</h2>
+            <p className="mb-4 text-sm text-muted-foreground">
+              Replaces their current one straight away. Tell them what you set --
+              they are not emailed about it.
+            </p>
+            <form action={setMemberPassword} className="space-y-4">
+              <input type="hidden" name="id" value={member.id} />
+              <Field label="New password" hint="At least 8 characters.">
+                <input
+                  name="password"
+                  type="password"
+                  autoComplete="new-password"
+                  required
+                  minLength={8}
+                  className={inputClass}
+                />
+              </Field>
+              <Field label="Repeat password">
+                <input
+                  name="password_confirm"
+                  type="password"
+                  autoComplete="new-password"
+                  required
+                  minLength={8}
+                  className={inputClass}
+                />
+              </Field>
+              <button type="submit" className={buttonClass('secondary')}>
+                <KeyRound size={15} />
+                Set password
+              </button>
+            </form>
+          </Card>
+        </div>
+      </div>
+
       {/* Admin controls */}
       <div className="mt-8 grid gap-3 lg:grid-cols-2">
         <Card>
@@ -474,6 +550,33 @@ export default async function MemberDetailPage({
             </ul>
           </Card>
         )}
+      </div>
+
+      {/* Danger zone */}
+      <div className="mt-8">
+        <SectionHeader title="Danger zone" icon={<Trash2 size={16} />} />
+        <Card className="border-destructive/30">
+          <div className="flex flex-wrap items-center justify-between gap-4">
+            <div>
+              <p className="font-semibold">Delete this account</p>
+              <p className="mt-0.5 max-w-lg text-sm text-muted-foreground">
+                Removes the sign-in itself, and with it every programme, session
+                and diet plan belonging to them. There is no undo.
+              </p>
+            </div>
+            <form action={deleteMemberAccount}>
+              <input type="hidden" name="id" value={member.id} />
+              <ConfirmSubmit
+                label="Delete this account"
+                message={`Delete ${member.full_name ?? member.email} and everything they own? This cannot be undone.`}
+                className={buttonClass('danger')}
+              >
+                <Trash2 size={15} />
+                Delete account
+              </ConfirmSubmit>
+            </form>
+          </div>
+        </Card>
       </div>
     </>
   );

@@ -157,10 +157,15 @@ if [[ ! -f "${REMOTE_DIR}/backoffice.env" ]]; then
 # Fill these in from Supabase -> Project Settings -> API, then:
 #   systemctl restart mandigo-backoffice
 #
-# Only the anon/publishable key. The service_role key bypasses every row level
-# security policy and must never appear here.
+# This file is read by the server process only. It is chmod 600 and owned by the
+# service account, and nothing in it is ever sent to a browser.
 NEXT_PUBLIC_SUPABASE_URL=
 NEXT_PUBLIC_SUPABASE_ANON_KEY=
+
+# Optional. Only needed so the panel can change a member's email or password.
+# Bypasses every row level security policy -- it stays on this server, in this
+# file, which is chmod 600 and owned by the service account.
+SUPABASE_SERVICE_ROLE_KEY=
 ENV
   chown "$SERVICE_USER:$SERVICE_USER" "${REMOTE_DIR}/backoffice.env"
   chmod 600 "${REMOTE_DIR}/backoffice.env"

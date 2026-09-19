@@ -116,9 +116,22 @@ cp apps/backoffice/.env.example apps/backoffice/.env.local
 
 Fill both files in with those two values.
 
-> The `service_role` / secret key must never go into either file. It bypasses every
-> row level security policy. Both apps are built to work with the anon key alone --
-> admin powers come from the signed-in admin's session, not from a privileged key.
+> The `service_role` key must never go into `apps/mobile/.env`, and never into a
+> `NEXT_PUBLIC_` or `EXPO_PUBLIC_` variable anywhere: those are compiled into the
+> client bundle and handed to every visitor. It bypasses every row level security
+> policy.
+>
+> The coach panel takes it as `SUPABASE_SERVICE_ROLE_KEY` (unprefixed, optional).
+> That is the one place it belongs, and only because changing another account's
+> email or password goes through Supabase's admin API, which accepts nothing
+> else. Everything else -- every query, every programme, every diet plan -- runs
+> on the signed-in admin's own session under RLS. Leave the key unset and the
+> panel still works; only the two credential forms refuse.
+>
+> Two things keep it honest, and both were checked rather than assumed:
+> `lib/supabase/admin.ts` imports `server-only`, so pulling it into a client
+> component is a build error, and `deploy/deploy.sh` greps the built client
+> bundles for the key and refuses to upload if it finds it.
 
 ### 4. Install and run
 

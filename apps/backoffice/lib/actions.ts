@@ -4,6 +4,7 @@ import { revalidatePath } from 'next/cache';
 import { redirect } from 'next/navigation';
 
 import { requireAdmin } from './auth';
+import { createAdminClient } from './supabase/admin';
 import { createClient } from './supabase/server';
 import type {
   AccountStatus,
@@ -360,4 +361,101 @@ export async function deleteExercise(formData: FormData) {
   if (error) throw new Error(`${error.message} (it is still used by a programme)`);
 
   revalidatePath('/library');
+}
+
+/* ----------------------------------------------------------- credentials */
+
+/* Changing another account's email or password goes through Supabase's admin
+   API, which needs the service_role key. Both actions below therefore run with
+   a client that ignores row level security, so each one re-establishes who is
+   asking before touching anything. requireAdmin() is the only thing standing
+   between a member and every other member's account. */
+
+/** Renames a member, and optionally moves their sign-in email.
+ *
+ *  auth.users and public.profiles both hold the email. Supabase is the source
+ *  of truth for signing in; the profile copy is what every screen reads. Both
+ *  are updated, auth first -- if it rejects the address as taken, the profile
+ *  is left alone rather than pointing at an email nobody can sign in with. */
+export async function updateMemberAccount(formData: FormData) {
+  await requireAdmin();
+
+  const id = String(formData.get('id') ?? '');
+  const fullName = String(formData.get('full_name') ?? '').trim();
+  const email = String(formData.get('email') ?? '').trim().toLowerCase();
+
+  if (!id) throw new Error('Missing member.');
+  if (!email) throw new Error('An account needs an email address.');
+
+  const supabase = await createClient();
+  const { data: current } = await supabase
+    .from('profiles')
+    .select('email')
+    .eq('id', id)
+    .single();
+
+  if (current && current.email.toLowerCase() !== email) {
+    const admin = createAdminClient();
+    const { error } = await admin.auth.admin.updateUserById(id, {
+      email,
+      // The address came from a coach, not from the member's inbox, so there is
+      // nobody to click a confirmation link.
+      email_confirm: true,
+    });
+    if (error) throw new Error(`Could not change the email: ${error.message}`);
+  }
+
+  const { error } = await supabase
+    .from('profiles')
+    .update({ full_name: fullName || null, email })
+    .eq('id', id);
+  if (error) throw new Error(error.message);
+
+  revalidatePath(`/members/${id}`);
+  revalidatePath('/members');
+}
+
+/** Sets a member's password directly.
+ *
+ *  A coach onboarding someone in the gym needs to hand them working
+ *  credentials. The alternative -- a reset email -- depends on an inbox the
+ *  member may not have to hand, and Supabase's built-in mailer is rate limited
+ *  and routinely filed as spam. */
+export async function setMemberPassword(formData: FormData) {
+  await requireAdmin();
+
+  const id = String(formData.get('id') ?? '');
+  const password = String(formData.get('password') ?? '');
+  const confirm = String(formData.get('password_confirm') ?? '');
+
+  if (!id) throw new Error('Missing member.');
+  if (password.length < 8) throw new Error('Use at least 8 characters.');
+  if (password !== confirm) throw new Error('The two passwords do not match.');
+
+  const admin = createAdminClient();
+  const { error } = await admin.auth.admin.updateUserById(id, { password });
+  if (error) throw new Error(`Could not set the password: ${error.message}`);
+
+  revalidatePath(`/members/${id}`);
+}
+
+/** Removes the account itself, not just the profile row.
+ *
+ *  profiles.id references auth.users with ON DELETE CASCADE, so deleting the
+ *  auth user takes the profile, their programmes, sessions and diet plans with
+ *  it. Deleting only the profile would leave an account that can still sign in
+ *  to an app with no data. */
+export async function deleteMemberAccount(formData: FormData) {
+  const me = await requireAdmin();
+
+  const id = String(formData.get('id') ?? '');
+  if (!id) throw new Error('Missing member.');
+  if (id === me.id) throw new Error('You cannot delete the account you are signed in as.');
+
+  const admin = createAdminClient();
+  const { error } = await admin.auth.admin.deleteUser(id);
+  if (error) throw new Error(`Could not delete the account: ${error.message}`);
+
+  revalidatePath('/members');
+  redirect('/members');
 }

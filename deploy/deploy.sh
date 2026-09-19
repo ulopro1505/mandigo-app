@@ -105,6 +105,22 @@ upload() {
   "
 }
 
+# The service_role key bypasses every row level security policy. It is supposed
+# to live only in the server process, and lib/supabase/admin.ts is marked
+# server-only to enforce that -- but "supposed to" is not evidence. This checks
+# the files a browser actually downloads.
+SERVICE_KEY="$(grep -E '^SUPABASE_SERVICE_ROLE_KEY=' apps/backoffice/.env.local 2>/dev/null | cut -d= -f2- | tr -d '[:cntrl:]' | tr -d '"')"
+if [[ -n "$SERVICE_KEY" ]]; then
+  for dir in "$STANDALONE/.next/static" apps/mobile/dist; do
+    if [[ -d "$dir" ]] && grep -rqF "$SERVICE_KEY" "$dir"; then
+      echo "STOP: the service_role key is in ${dir}, which is served to browsers." >&2
+      echo "Something imported lib/supabase/admin.ts into client code." >&2
+      exit 1
+    fi
+  done
+  echo "    service_role key is not in any client bundle"
+fi
+
 echo "==> Uploading"
 upload apps/mobile/dist app
 upload "$STANDALONE" backoffice
