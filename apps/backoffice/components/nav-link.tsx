@@ -21,13 +21,14 @@ export function NavLink({
     <Link
       href={href}
       aria-current={active ? 'page' : undefined}
-      className={`flex items-center gap-2.5 rounded-xl px-3 py-2 text-sm transition ${
+      className={`flex items-center gap-3 rounded-xl px-3 py-2.5 text-sm font-semibold transition ${
         active
-          ? 'bg-sidebar-accent font-medium text-sidebar-accent-foreground'
-          : 'text-sidebar-foreground/70 hover:bg-sidebar-accent/50 hover:text-sidebar-foreground'
+          ? 'bg-sidebar-accent text-sidebar-foreground'
+          : 'text-muted-foreground hover:bg-card hover:text-sidebar-foreground'
       }`}
     >
-      {icon}
+      {/* Icons draw in currentColor, so the active one picks up the accent. */}
+      <span className={active ? 'text-brand' : ''}>{icon}</span>
       {children}
     </Link>
   );

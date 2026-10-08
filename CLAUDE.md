@@ -65,12 +65,12 @@ anyone west of Greenwich. `apps/backoffice/lib/weekdays.ts` and
 `apps/mobile/src/lib/dates.ts` exist for this; `weekdays.test.mts` pins the
 month, year, leap-year and daylight-saving cases.
 
-**The two apps have different looks on purpose.** The member app
-(`apps/mobile/src/theme/index.ts`) is dark-only: near-black ground, one volt
-accent (`#C8FF3D`) reserved for "act" and "done", Manrope throughout, big
-numbers. The coach panel keeps its own light/dark purple theme in
-`apps/backoffice/app/globals.css`. Volt text is unreadable on white, so do not
-copy the accent into the panel's light mode without rethinking contrast.
+**Both apps share one look, dark only.** Near-black ground, one volt accent
+(`#C8FF3D`) reserved for "act" and "done", Manrope, big numbers. The member app
+holds it in `apps/mobile/src/theme/index.ts`, the coach panel in
+`apps/backoffice/app/globals.css` -- the hex values match; change one, change
+the other. There is no light theme: volt is unreadable as text on white, so one
+would need a second accent.
 
 **Phone and web are separate layouts, not one stretched.** `useLayout().wide`
 (768px) switches the member app to a sidebar, multi-column `Columns` and

@@ -1,105 +1,73 @@
 @import "tailwindcss";
 
-/* Dark mode is a class on <html>, not a media query, so the header toggle can
-   override the OS preference. See components/theme-toggle.tsx. */
-@custom-variant dark (&:is(.dark *));
+/* The coach panel shares the member app's look: a near-black ground, one volt
+   accent reserved for "act" and "done", Manrope, big numbers. The hex values
+   mirror apps/mobile/src/theme/index.ts -- change one, change the other.
 
-/* Palette lifted from the approved Lovable prototype so the rebuild is visually
-   identical. oklch keeps the purple and blue vivid on wide-gamut displays and
-   keeps lightness perceptually even across the two themes. */
+   Dark only, deliberately. Volt is unreadable as text on white, so a light
+   theme would need a second accent, and two half-tuned themes look worse than
+   one finished one. */
 :root {
-  --background: oklch(99% 0.003 264);
-  --foreground: oklch(18% 0.02 265);
-  --card: oklch(100% 0 0);
-  --card-foreground: oklch(18% 0.02 265);
-  --popover: oklch(100% 0 0);
-  --popover-foreground: oklch(18% 0.02 265);
+  color-scheme: dark;
 
-  --brand: oklch(58% 0.22 292);
-  --brand-foreground: oklch(99% 0 0);
-  --accent-blue: oklch(62% 0.19 258);
+  --background: #0a0a0b;
+  --foreground: #f5f5f7;
+  --card: #141416;
+  --card-foreground: #f5f5f7;
+  --popover: #1c1c1f;
+  --popover-foreground: #f5f5f7;
+  --surface-high: #26262a;
 
-  --secondary: oklch(96.5% 0.008 265);
-  --secondary-foreground: oklch(22% 0.02 265);
-  --muted: oklch(96.5% 0.008 265);
-  --muted-foreground: oklch(52% 0.02 265);
-  --accent: oklch(95.5% 0.02 285);
-  --accent-foreground: oklch(32% 0.15 285);
+  --brand: #c8ff3d;
+  --brand-foreground: #0a0a0b;
+  --accent-blue: #5ac8fa;
 
-  --success: oklch(58% 0.15 150);
-  --warning: oklch(70% 0.16 60);
-  --destructive: oklch(60% 0.22 27);
-  --destructive-foreground: oklch(99% 0 0);
+  --secondary: #1c1c1f;
+  --secondary-foreground: #f5f5f7;
+  --muted: #1c1c1f;
+  --muted-foreground: #9a9aa1;
+  --accent: rgba(200, 255, 61, 0.12);
+  --accent-foreground: #c8ff3d;
 
-  --border: oklch(92% 0.008 265);
-  --input: oklch(92% 0.008 265);
-  --ring: oklch(58% 0.22 292);
+  /* "Done" is the accent, as in the app: finishing something is the action
+     the whole product is built around. */
+  --success: #c8ff3d;
+  --warning: #ffd60a;
+  --destructive: #ff453a;
+  --destructive-foreground: #ffffff;
+  --coral: #ff7a59;
 
-  --sidebar: oklch(98.5% 0.004 265);
-  --sidebar-foreground: oklch(28% 0.02 265);
-  --sidebar-accent: oklch(95.5% 0.012 285);
-  --sidebar-accent-foreground: oklch(22% 0.05 285);
-  --sidebar-border: oklch(92% 0.008 265);
+  --border: rgba(255, 255, 255, 0.07);
+  --input: rgba(255, 255, 255, 0.1);
+  --ring: #c8ff3d;
 
-  --chart-1: oklch(58% 0.22 292);
-  --chart-2: oklch(62% 0.19 258);
-  --chart-3: oklch(70% 0.16 200);
-  --chart-4: oklch(75% 0.15 150);
-  --chart-5: oklch(72% 0.18 60);
+  --sidebar: #0a0a0b;
+  --sidebar-foreground: #f5f5f7;
+  --sidebar-accent: #1c1c1f;
+  --sidebar-accent-foreground: #f5f5f7;
+  --sidebar-border: rgba(255, 255, 255, 0.07);
 
-  --radius: 0.875rem;
-}
+  --chart-1: #c8ff3d;
+  --chart-2: #5ac8fa;
+  --chart-3: #ff7a59;
+  --chart-4: #ffd60a;
+  --chart-5: #9a9aa1;
 
-.dark {
-  --background: oklch(16% 0.015 265);
-  --foreground: oklch(97% 0.003 265);
-  --card: oklch(20.5% 0.018 265);
-  --card-foreground: oklch(97% 0.003 265);
-  --popover: oklch(20.5% 0.018 265);
-  --popover-foreground: oklch(97% 0.003 265);
-
-  --brand: oklch(72% 0.18 292);
-  --brand-foreground: oklch(15% 0.02 265);
-  --accent-blue: oklch(72% 0.15 258);
-
-  --secondary: oklch(24.5% 0.02 265);
-  --secondary-foreground: oklch(97% 0.003 265);
-  --muted: oklch(24.5% 0.02 265);
-  --muted-foreground: oklch(68% 0.02 265);
-  --accent: oklch(28% 0.05 285);
-  --accent-foreground: oklch(92% 0.05 285);
-
-  --success: oklch(72% 0.16 150);
-  --warning: oklch(78% 0.16 60);
-  --destructive: oklch(70% 0.19 22);
-  --destructive-foreground: oklch(99% 0 0);
-
-  --border: oklch(100% 0 0 / 0.08);
-  --input: oklch(100% 0 0 / 0.12);
-  --ring: oklch(72% 0.18 292);
-
-  --sidebar: oklch(18.5% 0.018 265);
-  --sidebar-foreground: oklch(90% 0.01 265);
-  --sidebar-accent: oklch(26% 0.03 285);
-  --sidebar-accent-foreground: oklch(95% 0.02 285);
-  --sidebar-border: oklch(100% 0 0 / 0.08);
-
-  --chart-1: oklch(72% 0.18 292);
-  --chart-2: oklch(72% 0.15 258);
-  --chart-3: oklch(75% 0.14 200);
-  --chart-4: oklch(78% 0.14 150);
-  --chart-5: oklch(78% 0.16 60);
+  --radius: 0.75rem;
 }
 
 /* `inline` makes Tailwind emit utilities that reference the variables above
-   rather than copying their values, so .dark re-themes everything at once. */
+   rather than copying their values. */
 @theme inline {
+  --font-sans: var(--font-manrope), ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
+
   --color-background: var(--background);
   --color-foreground: var(--foreground);
   --color-card: var(--card);
   --color-card-foreground: var(--card-foreground);
   --color-popover: var(--popover);
   --color-popover-foreground: var(--popover-foreground);
+  --color-surface-high: var(--surface-high);
 
   --color-brand: var(--brand);
   --color-brand-foreground: var(--brand-foreground);
@@ -116,6 +84,7 @@
   --color-warning: var(--warning);
   --color-destructive: var(--destructive);
   --color-destructive-foreground: var(--destructive-foreground);
+  --color-coral: var(--coral);
 
   --color-border: var(--border);
   --color-input: var(--input);
@@ -140,21 +109,28 @@
 
 html {
   background: var(--background);
-  color-scheme: light;
-}
-html.dark {
-  color-scheme: dark;
 }
 
 body {
   background: var(--background);
   color: var(--foreground);
   -webkit-font-smoothing: antialiased;
-  font-family: ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
 }
 
 * {
   border-color: var(--border);
+}
+
+::selection {
+  background: var(--brand);
+  color: var(--brand-foreground);
+}
+
+/* Native date pickers and selects follow color-scheme, but the calendar icon in
+   Chromium stays black on a dark field without this. */
+input[type='date']::-webkit-calendar-picker-indicator {
+  filter: invert(1);
+  opacity: 0.6;
 }
 
 /* Tabular figures keep stat numbers from jittering as they update. */
