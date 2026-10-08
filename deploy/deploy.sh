@@ -135,7 +135,12 @@ echo "==> Health check"
 sleep 3
 failed=0
 for host in "${DOMAIN}" "admin.${DOMAIN}"; do
-  code="$(curl -s -o /dev/null -w '%{http_code}' --max-time 15 "https://${host}/" || echo 000)"
+  # --ssl-revoke-best-effort: Windows curl checks certificate revocation and
+  # fails outright when the revocation server is unreachable, which reads as
+  # "site down" when the site is fine. The certificate chain is still verified;
+  # only an unreachable revocation server is tolerated. Other curls ignore it.
+  code="$(curl -s -o /dev/null -w '%{http_code}' --max-time 15 --ssl-revoke-best-effort "https://${host}/" || true)"
+  code="${code:-000}"
   # The panel bounces anonymous visitors to /login, so a redirect is a pass.
   if [[ "$code" =~ ^(200|30[0-9])$ ]]; then
     echo "    ${host} -> ${code} OK"
