@@ -3,6 +3,7 @@ import {
   ChevronLeft,
   ChevronRight,
   Dumbbell,
+  Globe,
   ListChecks,
   CheckCircle2,
   Plus,
@@ -146,8 +147,8 @@ export default async function MemberDetailPage({
           unit={`of ${days.filter((d) => programmesOn(d).length > 0).length}`}
           icon={<CheckCircle2 size={16} />}
         />
-        <Stat label="Tasks completed" value={completed} unit={`of ${tasks.length}`} />
-        <Stat label="Timezone" value={member.timezone} />
+        <Stat label="Tasks completed" value={completed} unit={`of ${tasks.length}`} icon={<ListChecks size={16} />} />
+        <Stat label="Timezone" value={member.timezone} icon={<Globe size={16} />} />
       </div>
 
       {/* Training */}
