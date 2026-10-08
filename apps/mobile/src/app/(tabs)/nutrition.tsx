@@ -320,11 +320,11 @@ export default function NutritionScreen() {
           <View style={{ gap: spacing.lg }}>
             {calories}
             {planCard}
+            {addMeal}
           </View>
           <View style={{ gap: spacing.lg }}>
             {waterCard}
             {mealsToday}
-            {addMeal}
           </View>
         </Columns>
       ) : (

@@ -24,6 +24,7 @@ import { fetchSessionSets, fetchWorkoutExercises, openSession, setExerciseComple
 import { useAuth } from '@/lib/auth';
 import { supabase } from '@/lib/supabase';
 import type { Workout } from '@/lib/types';
+import { shortDate, todayIso } from '@/lib/dates';
 import { useAsync } from '@/lib/useAsync';
 import { font, palette, radius, spacing, useLayout } from '@/theme';
 
@@ -32,7 +33,7 @@ export default function WorkoutScreen() {
   const insets = useSafeAreaInsets();
   const { wide } = useLayout();
   const { session: auth } = useAuth();
-  const { id } = useLocalSearchParams<{ id: string }>();
+  const { id, date } = useLocalSearchParams<{ id: string; date?: string }>();
 
   // Ticked exercises by workout_exercise id. Seeded from the database so
   // progress survives closing the app, and set optimistically so a tap feels
@@ -50,12 +51,26 @@ export default function WorkoutScreen() {
   const exercises = useAsync(() => fetchWorkoutExercises(id), [id]);
 
   const userId = auth?.user.id;
+  const program = workout.data;
+
+  /* Which day this session counts for. The link says, when it came from a day
+     on Today or the week view; otherwise a programme pinned to a date uses that
+     date, and anything else uses today. Recording against "whenever it was
+     opened" would mark Friday's workout done on Thursday and leave Friday
+     empty, and the week view would contradict the profile's total. */
+  const sessionDate =
+    typeof date === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(date)
+      ? date
+      : (program?.scheduled_date ?? todayIso());
+
   useEffect(() => {
     let cancelled = false;
-    if (!userId || !id) return;
+    // Wait for the programme, or a pinned date would be missed and the session
+    // opened against today instead.
+    if (!userId || !id || !program) return;
     (async () => {
       try {
-        const s = await openSession(userId, id);
+        const s = await openSession(userId, id, sessionDate);
         const sets = await fetchSessionSets(s.id);
         if (cancelled) return;
         setSessionId(s.id);
@@ -73,7 +88,7 @@ export default function WorkoutScreen() {
     return () => {
       cancelled = true;
     };
-  }, [userId, id]);
+  }, [userId, id, program, sessionDate]);
 
   if (workout.loading) return <Loading />;
 
@@ -113,9 +128,10 @@ export default function WorkoutScreen() {
   const header = (
     <View style={{ marginBottom: spacing.xl }}>
       <BackButton onPress={() => (router.canGoBack() ? router.back() : router.replace('/fitness'))} />
-      <View style={{ flexDirection: 'row', gap: spacing.sm, marginTop: spacing.xl }}>
+      <View style={{ flexDirection: 'row', gap: spacing.sm, marginTop: spacing.xl, flexWrap: 'wrap' }}>
         <Chip label={w.type} color={palette.volt} />
         <Chip label={w.difficulty} />
+        {sessionDate !== todayIso() ? <Chip label={`For ${shortDate(sessionDate)}`} color={palette.sky} /> : null}
       </View>
       <Txt variant={wide ? 'display' : 'title'} style={{ marginTop: spacing.md }}>
         {w.name}

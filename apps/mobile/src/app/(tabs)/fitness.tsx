@@ -50,7 +50,10 @@ export default function TrainingScreen() {
   const thisWeek = weekDates(today);
   const scheduled = thisWeek.filter((d) => programmesOn(list, d).length > 0);
   const finished = scheduled.filter((d) => programmesOn(list, d).some((p) => statusOn(p.id, d) === 'completed'));
-  const open = (id: string) => router.push(`/workout/${id}`);
+  const streak = currentStreak(sessions.data ?? [], today);
+  // The day travels with the link: progress is recorded against the day the
+  // programme is scheduled for, not whichever day the member happens to open it.
+  const open = (id: string, date?: string) => router.push(date ? `/workout/${id}?date=${date}` : `/workout/${id}`);
 
   const todayView = (
     <View style={{ gap: spacing.md }}>
@@ -65,7 +68,7 @@ export default function TrainingScreen() {
         />
       ) : (
         todays.map((p) => (
-          <ProgramCard key={p.id} program={p} status={statusOn(p.id, today)} onPress={() => open(p.id)} large />
+          <ProgramCard key={p.id} program={p} status={statusOn(p.id, today)} onPress={() => open(p.id, today)} large />
         ))
       )}
 
@@ -123,7 +126,7 @@ export default function TrainingScreen() {
                 </View>
               ) : (
                 onDay.map((p) => (
-                  <ProgramCard key={p.id} program={p} status={statusOn(p.id, date)} onPress={() => open(p.id)} />
+                  <ProgramCard key={p.id} program={p} status={statusOn(p.id, date)} onPress={() => open(p.id, date)} />
                 ))
               )}
             </View>
@@ -145,7 +148,7 @@ export default function TrainingScreen() {
           </Txt>
         </Ring>
         <View style={{ gap: spacing.lg }}>
-          <Metric value={currentStreak(sessions.data ?? [], today)} unit="days" label="Current streak" />
+          <Metric value={streak} unit={streak === 1 ? 'day' : 'days'} label="Current streak" />
           <Metric value={list.length} label="Programmes assigned" />
         </View>
       </View>

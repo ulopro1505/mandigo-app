@@ -121,7 +121,7 @@ export default function TodayScreen() {
       program={featured}
       status={featured ? statusOn(featured.id, today) : undefined}
       extra={todays.length - 1}
-      onOpen={() => (featured ? router.push(`/workout/${featured.id}`) : router.push('/fitness'))}
+      onOpen={() => (featured ? router.push(`/workout/${featured.id}?date=${today}`) : router.push('/fitness'))}
     />
   );
 
