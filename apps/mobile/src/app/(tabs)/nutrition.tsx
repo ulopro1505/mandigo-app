@@ -1,8 +1,21 @@
 import { Ionicons } from '@expo/vector-icons';
 import { useState } from 'react';
-import { Pressable, RefreshControl, Text, View } from 'react-native';
+import { Pressable, RefreshControl, View } from 'react-native';
 
-import { Badge, Card, EmptyState, PageHeader, ProgressBar, Screen, SectionTitle } from '@/components/ui';
+import {
+  Card,
+  Chip,
+  Columns,
+  EmptyState,
+  ErrorText,
+  IconTile,
+  PageHeader,
+  ProgressBar,
+  Ring,
+  Screen,
+  SectionTitle,
+  Txt,
+} from '@/components/ui';
 import {
   addHydration,
   fetchActiveDietPlan,
@@ -11,33 +24,27 @@ import {
   fetchMealTemplates,
   fetchNutritionTarget,
   logMeal,
-  setMealLogCompleted,
   today,
 } from '@/lib/api';
 import { useAuth } from '@/lib/auth';
+import { shortDate } from '@/lib/dates';
+import type { Meal } from '@/lib/types';
 import { useAsync } from '@/lib/useAsync';
-import { radius, spacing, useTheme } from '@/theme';
+import { font, palette, radius, spacing, useLayout } from '@/theme';
 
-function MacroRow({ label, value, target, color }: { label: string; value: number; target: number; color: string }) {
-  const t = useTheme();
-  return (
-    <View style={{ marginTop: spacing.md }}>
-      <View style={{ flexDirection: 'row', justifyContent: 'space-between', marginBottom: 6 }}>
-        <Text style={{ color: t.textMuted, fontSize: 13 }}>{label}</Text>
-        <Text style={{ color: t.text, fontSize: 13, fontWeight: '600' }}>
-          {Math.round(value)} / {Math.round(target)}
-        </Text>
-      </View>
-      <ProgressBar value={value} max={target} color={color} />
-    </View>
-  );
-}
+const MACROS = [
+  { key: 'protein', label: 'Protein', color: palette.coral },
+  { key: 'carbs', label: 'Carbs', color: palette.sky },
+  { key: 'fats', label: 'Fats', color: palette.sun },
+] as const;
 
 export default function NutritionScreen() {
-  const t = useTheme();
+  const { wide } = useLayout();
   const { session } = useAuth();
   const date = today();
   const [nonce, setNonce] = useState(0);
+  const [planOpen, setPlanOpen] = useState(false);
+  const [adding, setAdding] = useState<string | null>(null);
   const bump = () => setNonce((n) => n + 1);
 
   const logs = useAsync(() => fetchMealLogs(date), [date, nonce]);
@@ -57,198 +64,280 @@ export default function NutritionScreen() {
     { calories: 0, protein: 0, carbs: 0, fats: 0 },
   );
 
-  // The coach's diet plan wins when it sets macros, then any explicit target
-  // row, then the schema defaults. Otherwise the member would see one set of
-  // numbers in their plan and a different set on the progress bars.
-  const fallback = { calories: 2500, protein_g: 180, carbs_g: 300, fats_g: 75, water_ml: 3000 };
-  const base = target.data ?? fallback;
+  // The coach's plan wins when it sets macros, then an explicit target row,
+  // then the schema defaults -- so the member never sees one set of numbers in
+  // their plan and another on the bars.
+  const base = target.data ?? { calories: 2500, protein_g: 180, carbs_g: 300, fats_g: 75, water_ml: 3000 };
   const dietPlan = plan.data;
   const goal = {
-    ...base,
-    calories: dietPlan?.calories ?? base.calories,
-    protein_g: dietPlan?.protein_g ?? base.protein_g,
-    carbs_g: dietPlan?.carbs_g ?? base.carbs_g,
-    fats_g: dietPlan?.fats_g ?? base.fats_g,
+    calories: Number(dietPlan?.calories ?? base.calories),
+    protein: Number(dietPlan?.protein_g ?? base.protein_g),
+    carbs: Number(dietPlan?.carbs_g ?? base.carbs_g),
+    fats: Number(dietPlan?.fats_g ?? base.fats_g),
+    water: Number(base.water_ml),
   };
+  const remaining = Math.max(0, Math.round(goal.calories - totals.calories));
 
-  return (
-    <Screen refreshControl={<RefreshControl refreshing={logs.loading} onRefresh={bump} tintColor={t.brand} />}>
-      <PageHeader title="Nutrition" subtitle="Your plan from your coach, plus what you have eaten today." />
+  async function add(meal: Meal) {
+    if (!session) return;
+    setAdding(meal.id);
+    try {
+      await logMeal(session.user.id, meal, 'lunch', date);
+      bump();
+    } finally {
+      setAdding(null);
+    }
+  }
 
-      {dietPlan ? (
-        <>
-          <SectionTitle>Your plan</SectionTitle>
-          <Card accent={t.green}>
-            <Text style={{ color: t.text, fontSize: 18, fontWeight: '700', letterSpacing: -0.3 }}>
-              {dietPlan.title}
-            </Text>
-            {dietPlan.starts_on ? (
-              <Text style={{ color: t.textFaint, fontSize: 12, marginTop: 2 }}>
-                From {dietPlan.starts_on}
-                {dietPlan.ends_on ? ` to ${dietPlan.ends_on}` : ''}
-              </Text>
-            ) : null}
+  async function drink(ml: number) {
+    if (!session) return;
+    await addHydration(session.user.id, ml, date);
+    bump();
+  }
 
-            {dietPlan.calories ? (
-              <View style={{ flexDirection: 'row', gap: spacing.sm, marginTop: spacing.lg }}>
-                {[
-                  ['kcal', dietPlan.calories],
-                  ['P', dietPlan.protein_g],
-                  ['C', dietPlan.carbs_g],
-                  ['F', dietPlan.fats_g],
-                ].map(([label, value]) => (
-                  <View
-                    key={String(label)}
-                    style={{
-                      flex: 1,
-                      backgroundColor: t.surfaceRaised,
-                      borderRadius: radius.md,
-                      paddingVertical: spacing.sm,
-                      alignItems: 'center',
-                    }}
-                  >
-                    <Text style={{ color: t.text, fontSize: 15, fontWeight: '700' }}>
-                      {value ?? '—'}
-                    </Text>
-                    <Text style={{ color: t.textMuted, fontSize: 11, marginTop: 2 }}>{label}</Text>
+  const calories = (
+    <Card style={{ padding: spacing.xl }}>
+      <View style={{ flexDirection: wide ? 'row' : 'column', alignItems: 'center', gap: spacing.xl }}>
+        <Ring value={totals.calories} max={goal.calories} size={wide ? 168 : 176} stroke={13} color={palette.coral}>
+          <Txt variant="number" style={{ fontSize: 38, lineHeight: 42 }}>
+            {Math.round(totals.calories)}
+          </Txt>
+          <Txt variant="caption" color={palette.textMuted}>
+            of {goal.calories} kcal
+          </Txt>
+        </Ring>
+
+        <View style={{ flex: wide ? 1 : undefined, alignSelf: 'stretch', gap: spacing.lg }}>
+          <View style={{ alignItems: wide ? 'flex-start' : 'center' }}>
+            <Txt variant="heading">{remaining > 0 ? `${remaining} kcal left` : 'Target reached'}</Txt>
+          </View>
+          {MACROS.map((m) => {
+            const value = totals[m.key];
+            const max = goal[m.key];
+            return (
+              <View key={m.key}>
+                <View style={{ flexDirection: 'row', justifyContent: 'space-between', marginBottom: 6 }}>
+                  <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+                    <View style={{ width: 8, height: 8, borderRadius: 4, backgroundColor: m.color }} />
+                    <Txt variant="label">{m.label}</Txt>
                   </View>
-                ))}
+                  <Txt variant="label" color={palette.textMuted}>
+                    {Math.round(value)} / {Math.round(max)} g
+                  </Txt>
+                </View>
+                <ProgressBar value={value} max={max} color={m.color} />
               </View>
-            ) : null}
+            );
+          })}
+        </View>
+      </View>
+    </Card>
+  );
 
-            {dietPlan.body ? (
-              <Text
-                style={{
-                  color: t.textMuted,
-                  fontSize: 14,
-                  lineHeight: 21,
-                  marginTop: spacing.lg,
-                }}
-              >
-                {dietPlan.body}
-              </Text>
-            ) : null}
-          </Card>
+  const planCard = dietPlan ? (
+    <Card>
+      <View style={{ flexDirection: 'row', alignItems: 'center', gap: spacing.md }}>
+        <IconTile name="document-text" color={palette.coral} />
+        <View style={{ flex: 1 }}>
+          <Txt variant="overline" color={palette.coral}>
+            Plan from your coach
+          </Txt>
+          <Txt variant="heading" style={{ marginTop: 2 }}>
+            {dietPlan.title}
+          </Txt>
+        </View>
+      </View>
+      {dietPlan.starts_on ? (
+        <Txt variant="caption" color={palette.textMuted} style={{ marginTop: spacing.md }}>
+          {shortDate(dietPlan.starts_on)}
+          {dietPlan.ends_on ? ` – ${shortDate(dietPlan.ends_on)}` : ' onwards'}
+        </Txt>
+      ) : null}
+      {dietPlan.body ? (
+        <>
+          <View
+            style={{
+              marginTop: spacing.lg,
+              backgroundColor: palette.surfaceRaised,
+              borderRadius: radius.md,
+              padding: spacing.lg,
+            }}
+          >
+            <Txt color={palette.text} numberOfLines={planOpen ? undefined : 8} style={{ lineHeight: 23 }}>
+              {dietPlan.body}
+            </Txt>
+          </View>
+          <Pressable onPress={() => setPlanOpen((o) => !o)} style={{ marginTop: spacing.md }} hitSlop={8}>
+            <Txt variant="label" color={palette.coral}>
+              {planOpen ? 'Show less' : 'Read the full plan'}
+            </Txt>
+          </Pressable>
         </>
       ) : null}
+    </Card>
+  ) : null;
 
-      <Card>
-        <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
-          <View>
-            <Text style={{ color: t.textMuted, fontSize: 13 }}>Calories consumed</Text>
-            <Text style={{ color: t.text, fontSize: 30, fontWeight: '700', marginTop: 2 }}>
-              {Math.round(totals.calories)}
-            </Text>
-            <Text style={{ color: t.textFaint, fontSize: 12 }}>
-              {Math.max(0, Math.round(Number(goal.calories) - totals.calories))} remaining
-            </Text>
+  const waterCard = (
+    <Card>
+      <View style={{ flexDirection: 'row', alignItems: 'center', gap: spacing.md }}>
+        <IconTile name="water" color={palette.sky} />
+        <View style={{ flex: 1 }}>
+          <Txt variant="overline" color={palette.textMuted}>
+            Water
+          </Txt>
+          <View style={{ flexDirection: 'row', alignItems: 'baseline', gap: 4, marginTop: 2 }}>
+            <Txt variant="number" style={{ fontSize: 24 }}>
+              {((water.data ?? 0) / 1000).toFixed(1)}
+            </Txt>
+            <Txt variant="caption" color={palette.textMuted}>
+              / {(goal.water / 1000).toFixed(1)} L
+            </Txt>
           </View>
-          <Ionicons name="flame-outline" size={28} color={t.green} />
         </View>
+      </View>
+      <View style={{ marginTop: spacing.lg }}>
+        <ProgressBar value={water.data ?? 0} max={goal.water} color={palette.sky} height={8} />
+      </View>
+      <View style={{ flexDirection: 'row', gap: spacing.sm, marginTop: spacing.lg }}>
+        {[250, 500, 750].map((ml) => (
+          <Pressable
+            key={ml}
+            onPress={() => drink(ml)}
+            style={({ pressed }) => ({
+              flex: 1,
+              backgroundColor: palette.surfaceRaised,
+              borderRadius: radius.pill,
+              paddingVertical: 11,
+              alignItems: 'center',
+              transform: [{ scale: pressed ? 0.96 : 1 }],
+            })}
+          >
+            <Txt variant="label" color={palette.sky}>
+              +{ml} ml
+            </Txt>
+          </Pressable>
+        ))}
+      </View>
+    </Card>
+  );
 
-        <MacroRow label="Protein" value={totals.protein} target={Number(goal.protein_g)} color={t.brand} />
-        <MacroRow label="Carbs" value={totals.carbs} target={Number(goal.carbs_g)} color={t.blue} />
-        <MacroRow label="Fats" value={totals.fats} target={Number(goal.fats_g)} color={t.amber} />
-      </Card>
-
-      <SectionTitle>Hydration</SectionTitle>
-      <Card>
-        <View style={{ flexDirection: 'row', justifyContent: 'space-between', marginBottom: spacing.sm }}>
-          <Text style={{ color: t.textMuted, fontSize: 13 }}>Water</Text>
-          <Text style={{ color: t.text, fontSize: 13, fontWeight: '600' }}>
-            {water.data ?? 0} / {goal.water_ml} ml
-          </Text>
-        </View>
-        <ProgressBar value={water.data ?? 0} max={Number(goal.water_ml)} color={t.blue} />
-        <View style={{ flexDirection: 'row', gap: spacing.sm, marginTop: spacing.lg }}>
-          {[250, 500, 750].map((ml) => (
-            <Pressable
-              key={ml}
-              onPress={async () => {
-                if (!session) return;
-                await addHydration(session.user.id, ml, date);
-                bump();
-              }}
+  const mealsToday = (
+    <View>
+      <SectionTitle>Eaten today</SectionTitle>
+      {meals.length === 0 ? (
+        <EmptyState icon="restaurant-outline" title="Nothing logged yet" message="Add a meal below as you eat it." />
+      ) : (
+        <Card padded={false}>
+          {meals.map((m, i) => (
+            <View
+              key={m.id}
               style={{
-                flex: 1,
-                backgroundColor: t.surfaceRaised,
-                borderRadius: 12,
-                paddingVertical: 12,
+                flexDirection: 'row',
                 alignItems: 'center',
+                gap: spacing.md,
+                paddingHorizontal: 18,
+                paddingVertical: 14,
+                borderTopWidth: i === 0 ? 0 : 1,
+                borderTopColor: palette.border,
               }}
             >
-              <Text style={{ color: t.blue, fontWeight: '600', fontSize: 14 }}>+{ml} ml</Text>
-            </Pressable>
-          ))}
-        </View>
-      </Card>
-
-      <SectionTitle>Today&apos;s Meals</SectionTitle>
-      {meals.length === 0 ? (
-        <EmptyState title="No meals logged" message="Add one from your meal plan below." />
-      ) : (
-        <View style={{ gap: spacing.sm }}>
-          {meals.map((m) => (
-            <Card key={m.id}>
-              <View style={{ flexDirection: 'row', alignItems: 'center', gap: spacing.md }}>
-                <Pressable
-                  hitSlop={10}
-                  onPress={async () => {
-                    await setMealLogCompleted(m.id, !m.is_completed);
-                    bump();
-                  }}
-                >
-                  <Ionicons
-                    name={m.is_completed ? 'checkmark-circle' : 'ellipse-outline'}
-                    size={24}
-                    color={m.is_completed ? t.green : t.textFaint}
-                  />
-                </Pressable>
-                <View style={{ flex: 1 }}>
-                  <Text style={{ color: t.text, fontSize: 15, fontWeight: '600' }}>
-                    {m.meal?.name ?? 'Meal'}
-                  </Text>
-                  <Text style={{ color: t.textMuted, fontSize: 13, marginTop: 2 }}>
-                    {m.calories ?? 0} kcal · P{Math.round(Number(m.protein_g ?? 0))} C
-                    {Math.round(Number(m.carbs_g ?? 0))} F{Math.round(Number(m.fats_g ?? 0))}
-                  </Text>
-                </View>
-                <Badge label={m.slot.replace('_', ' ')} color={t.green} />
+              <View style={{ flex: 1 }}>
+                <Txt variant="label">{m.meal?.name ?? 'Meal'}</Txt>
+                <Txt variant="caption" color={palette.textMuted} style={{ marginTop: 2 }}>
+                  P {Math.round(Number(m.protein_g ?? 0))} · C {Math.round(Number(m.carbs_g ?? 0))} · F{' '}
+                  {Math.round(Number(m.fats_g ?? 0))}
+                </Txt>
               </View>
-            </Card>
+              <Txt variant="label" style={{ fontFamily: font.bold }}>
+                {m.calories ?? 0} kcal
+              </Txt>
+            </View>
           ))}
-        </View>
+        </Card>
       )}
+    </View>
+  );
 
-      <SectionTitle>Meal Plan</SectionTitle>
+  const addMeal = (
+    <View>
+      <SectionTitle>Add a meal</SectionTitle>
       {(templates.data ?? []).length === 0 ? (
-        <EmptyState title="No recipes yet" message="Run supabase/seed.sql to load the starter meal templates." />
+        <EmptyState icon="book-outline" title="No recipes yet" message="Your coach has not added any meals to choose from." />
       ) : (
-        <View style={{ gap: spacing.sm }}>
-          {(templates.data ?? []).map((meal) => (
-            <Card key={meal.id}>
-              <View style={{ flexDirection: 'row', alignItems: 'center', gap: spacing.md }}>
-                <View style={{ flex: 1 }}>
-                  <Text style={{ color: t.text, fontSize: 15, fontWeight: '600' }}>{meal.name}</Text>
-                  <Text style={{ color: t.textMuted, fontSize: 13, marginTop: 2 }}>
-                    {meal.calories ?? 0} kcal · {meal.prep_minutes ?? '—'} min prep
-                  </Text>
+        <Card padded={false}>
+          {(templates.data ?? []).map((meal, i) => (
+            <View
+              key={meal.id}
+              style={{
+                flexDirection: 'row',
+                alignItems: 'center',
+                gap: spacing.md,
+                paddingHorizontal: 18,
+                paddingVertical: 14,
+                borderTopWidth: i === 0 ? 0 : 1,
+                borderTopColor: palette.border,
+              }}
+            >
+              <View style={{ flex: 1 }}>
+                <Txt variant="label">{meal.name}</Txt>
+                <View style={{ flexDirection: 'row', gap: 6, marginTop: 6 }}>
+                  <Chip label={`${meal.calories ?? 0} kcal`} />
+                  {meal.prep_minutes ? <Chip label={`${meal.prep_minutes} min`} /> : null}
                 </View>
-                <Pressable
-                  onPress={async () => {
-                    if (!session) return;
-                    await logMeal(session.user.id, meal, 'lunch', date);
-                    bump();
-                  }}
-                  style={{ backgroundColor: t.green + '22', borderRadius: 10, padding: 10 }}
-                >
-                  <Ionicons name="add" size={18} color={t.green} />
-                </Pressable>
               </View>
-            </Card>
+              <Pressable
+                onPress={() => add(meal)}
+                disabled={adding === meal.id}
+                accessibilityLabel={`Log ${meal.name}`}
+                style={({ pressed }) => ({
+                  width: 38,
+                  height: 38,
+                  borderRadius: 19,
+                  backgroundColor: palette.volt,
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                  opacity: adding === meal.id ? 0.5 : 1,
+                  transform: [{ scale: pressed ? 0.9 : 1 }],
+                })}
+              >
+                <Ionicons name="add" size={22} color={palette.voltText} />
+              </Pressable>
+            </View>
           ))}
+        </Card>
+      )}
+    </View>
+  );
+
+  return (
+    <Screen
+      refreshControl={<RefreshControl refreshing={logs.loading} onRefresh={bump} tintColor={palette.volt} />}
+    >
+      <PageHeader overline="Nutrition" title="Today's fuel" subtitle={`${shortDate(date)} · tap + as you eat`} />
+
+      {wide ? (
+        <Columns ratio={[3, 2]}>
+          <View style={{ gap: spacing.lg }}>
+            {calories}
+            {planCard}
+          </View>
+          <View style={{ gap: spacing.lg }}>
+            {waterCard}
+            {mealsToday}
+            {addMeal}
+          </View>
+        </Columns>
+      ) : (
+        <View style={{ gap: spacing.md }}>
+          {calories}
+          {planCard}
+          {waterCard}
+          {mealsToday}
+          {addMeal}
         </View>
       )}
+
+      {logs.error ? <ErrorText>{logs.error}</ErrorText> : null}
     </Screen>
   );
 }

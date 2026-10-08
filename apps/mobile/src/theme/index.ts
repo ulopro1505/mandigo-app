@@ -1,67 +1,40 @@
-// The design language from docs/PRD.md: premium SaaS, minimal, rounded cards,
-// purple and blue accents, dark and light mode.
+// Mandigo's visual system.
 //
-// These are hex conversions of the oklch tokens in
-// apps/backoffice/app/globals.css -- React Native has no oklch, so the two apps
-// keep the same palette by keeping these two files in step.
+// One look, not two: a near-black ground, one electric accent, and big confident
+// numbers. Training apps are used in gyms and at night, where a dark UI is easier
+// on the eyes and makes progress colour pop -- so the app commits to dark rather
+// than splitting its attention between two half-tuned themes.
+//
+// The accent ("volt") is used sparingly and only for things that mean "act" or
+// "done": primary buttons, completed sets, the active tab. Everything else is
+// greyscale, which is what keeps the screen calm.
 
-import { useColorScheme } from 'react-native';
+import { useWindowDimensions } from 'react-native';
 
-export const lightTheme = {
-  mode: 'light' as const,
+export const palette = {
+  bg: '#0A0A0B',
+  surface: '#141416',
+  surfaceRaised: '#1C1C1F',
+  surfaceHigh: '#26262A',
+  border: 'rgba(255,255,255,0.07)',
+  borderStrong: 'rgba(255,255,255,0.12)',
 
-  bg: '#FCFCFD',
-  surface: '#FFFFFF',
-  surfaceRaised: '#F2F2F6',
-  border: '#E5E5EB',
+  text: '#F5F5F7',
+  textMuted: '#9A9AA1',
+  textFaint: '#5C5C63',
 
-  text: '#22232C',
-  textMuted: '#71717F',
-  textFaint: '#9A9AA8',
+  volt: '#C8FF3D',
+  voltText: '#0A0A0B',
+  voltSoft: 'rgba(200,255,61,0.12)',
 
-  brand: '#7C3AED',
-  brandText: '#FFFFFF',
-  accent: '#EFEBFB',
-  accentText: '#48269B',
-
-  blue: '#3B82F6',
-  green: '#16A34A',
-  amber: '#E8940F',
-  red: '#DC2626',
-
-  overlay: 'rgba(0,0,0,0.35)',
-};
-
-export const darkTheme: typeof lightTheme = {
-  mode: 'dark' as unknown as 'light',
-
-  bg: '#191A21',
-  surface: '#24252E',
-  surfaceRaised: '#33343E',
-  border: 'rgba(255,255,255,0.10)',
-
-  text: '#F6F6F8',
-  textMuted: '#A1A1AF',
-  textFaint: '#7C7C8C',
-
-  brand: '#A78BFA',
-  brandText: '#1A1B22',
-  accent: '#35304A',
-  accentText: '#E4DBFB',
-
-  blue: '#60A5FA',
-  green: '#4ADE80',
-  amber: '#FBBF24',
-  red: '#F87171',
+  // Data colours: one per macro, so a bar is readable without its label.
+  coral: '#FF7A59',
+  sky: '#5AC8FA',
+  sun: '#FFD60A',
+  red: '#FF453A',
 
   overlay: 'rgba(0,0,0,0.6)',
 };
-
-export type Theme = Omit<typeof lightTheme, 'mode'> & { mode: 'dark' | 'light' };
-
-export function useTheme(): Theme {
-  return (useColorScheme() === 'dark' ? darkTheme : lightTheme) as Theme;
-}
 
 export const spacing = {
   xs: 4,
@@ -70,6 +43,7 @@ export const spacing = {
   lg: 16,
   xl: 24,
   xxl: 32,
+  xxxl: 48,
 };
 
 export const radius = {
@@ -80,16 +54,39 @@ export const radius = {
   pill: 999,
 };
 
-/** Widths at which the web build stops being a phone layout. */
+/** Font families, one per weight. Custom fonts on React Native ignore
+ *  fontWeight, so the weight has to be chosen by family name. Loaded in
+ *  app/_layout.tsx before anything renders. */
+export const font = {
+  regular: 'Manrope_400Regular',
+  medium: 'Manrope_500Medium',
+  semibold: 'Manrope_600SemiBold',
+  bold: 'Manrope_700Bold',
+  heavy: 'Manrope_800ExtraBold',
+};
+
+/** Widths at which the layout changes shape, not just size. */
 export const breakpoint = {
   tablet: 768,
   desktop: 1100,
 };
 
+/** Phone layout below 768px; the desktop layout -- sidebar, multi-column
+ *  grids -- at or above it. Driven by width, not platform, so a narrow browser
+ *  window gets the phone layout and a tablet gets the wide one. */
+export function useLayout() {
+  const { width } = useWindowDimensions();
+  return {
+    width,
+    wide: width >= breakpoint.tablet,
+    desktop: width >= breakpoint.desktop,
+  };
+}
+
 export const categoryColor: Record<string, string> = {
-  general: '#3B82F6',
-  fitness: '#7C3AED',
-  nutrition: '#16A34A',
-  work: '#E8940F',
-  school: '#60A5FA',
+  general: palette.textMuted,
+  fitness: palette.volt,
+  nutrition: palette.coral,
+  work: palette.sky,
+  school: palette.sun,
 };

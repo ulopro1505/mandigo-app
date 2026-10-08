@@ -65,10 +65,19 @@ anyone west of Greenwich. `apps/backoffice/lib/weekdays.ts` and
 `apps/mobile/src/lib/dates.ts` exist for this; `weekdays.test.mts` pins the
 month, year, leap-year and daylight-saving cases.
 
-**The palette is duplicated by necessity.**
-`apps/backoffice/app/globals.css` holds it in oklch;
-`apps/mobile/src/theme/index.ts` holds hex conversions because React Native has
-no oklch. Change one, change the other.
+**The two apps have different looks on purpose.** The member app
+(`apps/mobile/src/theme/index.ts`) is dark-only: near-black ground, one volt
+accent (`#C8FF3D`) reserved for "act" and "done", Manrope throughout, big
+numbers. The coach panel keeps its own light/dark purple theme in
+`apps/backoffice/app/globals.css`. Volt text is unreadable on white, so do not
+copy the accent into the panel's light mode without rethinking contrast.
+
+**Phone and web are separate layouts, not one stretched.** `useLayout().wide`
+(768px) switches the member app to a sidebar, multi-column `Columns` and
+desktop type sizes; below it, a bottom tab bar and stacked cards. Build both
+when touching a screen. `lib/schedule.ts` holds the "which programme is on
+which day" logic both Today and Training read -- do not re-derive it per
+screen.
 
 **No npm workspaces.** Expo's Metro bundler and hoisted `node_modules` break
 each other, so each app installs its own.

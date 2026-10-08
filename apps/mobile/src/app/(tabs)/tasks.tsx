@@ -1,37 +1,43 @@
 import { Ionicons } from '@expo/vector-icons';
 import { useRouter } from 'expo-router';
 import { useMemo, useState } from 'react';
-import { Pressable, RefreshControl, ScrollView, Text, TextInput, View } from 'react-native';
+import { Platform, Pressable, RefreshControl, ScrollView, TextInput, View } from 'react-native';
 
-import { Badge, Button, Card, EmptyState, PageHeader, Screen, SectionTitle } from '@/components/ui';
+import { Card, CheckCircle, Chip, EmptyState, ErrorText, PageHeader, Screen, Txt } from '@/components/ui';
 import { createTask, fetchAllTasks, setTaskStatus } from '@/lib/api';
 import { useAuth } from '@/lib/auth';
 import type { TaskCategory } from '@/lib/types';
 import { useAsync } from '@/lib/useAsync';
-import { categoryColor, radius, spacing, useTheme } from '@/theme';
+import { categoryColor, font, palette, radius, spacing } from '@/theme';
 
-const CATEGORIES: (TaskCategory | 'all')[] = ['all', 'general', 'fitness', 'nutrition', 'work', 'school'];
+const FILTERS: { value: TaskCategory | 'all'; label: string }[] = [
+  { value: 'all', label: 'All' },
+  { value: 'fitness', label: 'Fitness' },
+  { value: 'nutrition', label: 'Nutrition' },
+  { value: 'general', label: 'General' },
+  { value: 'work', label: 'Work' },
+  { value: 'school', label: 'School' },
+];
+
+const noOutline = Platform.OS === 'web' ? ({ outlineStyle: 'none' } as object) : null;
 
 export default function TasksScreen() {
-  const t = useTheme();
   const router = useRouter();
   const { session } = useAuth();
   const [nonce, setNonce] = useState(0);
   const bump = () => setNonce((n) => n + 1);
 
   const { data, loading, error } = useAsync(() => fetchAllTasks(), [nonce]);
-  const [search, setSearch] = useState('');
   const [filter, setFilter] = useState<TaskCategory | 'all'>('all');
   const [newTitle, setNewTitle] = useState('');
 
-  const tasks = useMemo(() => {
-    const all = data ?? [];
-    return all.filter((x) => {
-      const matchesCategory = filter === 'all' || x.category === filter;
-      const matchesSearch = !search.trim() || x.title.toLowerCase().includes(search.trim().toLowerCase());
-      return matchesCategory && matchesSearch;
-    });
-  }, [data, filter, search]);
+  const { open, done } = useMemo(() => {
+    const all = (data ?? []).filter((x) => filter === 'all' || x.category === filter);
+    return {
+      open: all.filter((x) => x.status !== 'completed'),
+      done: all.filter((x) => x.status === 'completed'),
+    };
+  }, [data, filter]);
 
   async function add() {
     if (!newTitle.trim() || !session) return;
@@ -40,126 +46,161 @@ export default function TasksScreen() {
     bump();
   }
 
-  return (
-    <Screen refreshControl={<RefreshControl refreshing={loading} onRefresh={bump} tintColor={t.brand} />}>
-      <PageHeader title="Tasks" subtitle="Everything on your plate, in one place." />
+  async function toggle(id: string, status: string) {
+    await setTaskStatus(id, status === 'completed' ? 'not_started' : 'completed');
+    bump();
+  }
 
-      <Card>
-        <View style={{ flexDirection: 'row', gap: spacing.sm }}>
-          <TextInput
-            value={newTitle}
-            onChangeText={setNewTitle}
-            placeholder="Add a task…"
-            placeholderTextColor={t.textFaint}
-            onSubmitEditing={add}
-            returnKeyType="done"
-            style={{
-              flex: 1,
-              color: t.text,
-              backgroundColor: t.surfaceRaised,
-              borderRadius: radius.sm,
-              paddingHorizontal: spacing.md,
-              paddingVertical: 12,
-              fontSize: 15,
-            }}
-          />
-          <Button label="Add" onPress={add} style={{ paddingVertical: 12 }} />
-        </View>
+  function List({ items }: { items: typeof open }) {
+    return (
+      <Card padded={false}>
+        {items.map((task, i) => {
+          const isDone = task.status === 'completed';
+          return (
+            <Pressable
+              key={task.id}
+              onPress={() => router.push(`/task/${task.id}`)}
+              style={{
+                flexDirection: 'row',
+                alignItems: 'center',
+                gap: spacing.md,
+                paddingHorizontal: 18,
+                paddingVertical: 14,
+                borderTopWidth: i === 0 ? 0 : 1,
+                borderTopColor: palette.border,
+              }}
+            >
+              <View style={{ flex: 1, minWidth: 0 }}>
+                <Txt
+                  variant="label"
+                  color={isDone ? palette.textFaint : palette.text}
+                  style={{ textDecorationLine: isDone ? 'line-through' : 'none' }}
+                  numberOfLines={2}
+                >
+                  {task.title}
+                </Txt>
+                <View style={{ flexDirection: 'row', gap: 6, marginTop: 6 }}>
+                  <Chip label={task.category} color={categoryColor[task.category]} />
+                  {task.priority === 'high' ? <Chip label="High" color={palette.red} /> : null}
+                  {task.source === 'assigned' ? <Chip label="Coach" color={palette.volt} /> : null}
+                </View>
+              </View>
+              <CheckCircle
+                done={isDone}
+                label={`${task.title}, ${isDone ? 'done' : 'not done'}`}
+                onPress={() => toggle(task.id, task.status)}
+              />
+            </Pressable>
+          );
+        })}
       </Card>
+    );
+  }
 
-      <TextInput
-        value={search}
-        onChangeText={setSearch}
-        placeholder="Search tasks…"
-        placeholderTextColor={t.textFaint}
+  return (
+    <Screen
+      maxWidth={760}
+      refreshControl={<RefreshControl refreshing={loading} onRefresh={bump} tintColor={palette.volt} />}
+    >
+      <PageHeader overline="Tasks" title="Your list" subtitle="What your coach asked for, and what you added." />
+
+      <View
         style={{
-          color: t.text,
-          backgroundColor: t.surface,
-          borderRadius: radius.md,
-          paddingHorizontal: spacing.lg,
-          paddingVertical: 12,
-          fontSize: 15,
-          marginTop: spacing.md,
+          flexDirection: 'row',
+          alignItems: 'center',
+          gap: spacing.sm,
+          backgroundColor: palette.surface,
+          borderRadius: radius.pill,
+          borderWidth: 1,
+          borderColor: palette.border,
+          paddingLeft: spacing.lg,
+          paddingRight: 6,
+          paddingVertical: 6,
         }}
-      />
+      >
+        <TextInput
+          value={newTitle}
+          onChangeText={setNewTitle}
+          placeholder="Add a task"
+          placeholderTextColor={palette.textFaint}
+          onSubmitEditing={add}
+          returnKeyType="done"
+          style={{ flex: 1, color: palette.text, fontFamily: font.medium, fontSize: 15, paddingVertical: 8, ...noOutline }}
+        />
+        <Pressable
+          onPress={add}
+          disabled={!newTitle.trim()}
+          accessibilityLabel="Add task"
+          style={{
+            width: 38,
+            height: 38,
+            borderRadius: 19,
+            backgroundColor: palette.volt,
+            alignItems: 'center',
+            justifyContent: 'center',
+            opacity: newTitle.trim() ? 1 : 0.35,
+          }}
+        >
+          <Ionicons name="add" size={22} color={palette.voltText} />
+        </Pressable>
+      </View>
 
       <ScrollView
         horizontal
         showsHorizontalScrollIndicator={false}
-        contentContainerStyle={{ gap: spacing.sm, paddingVertical: spacing.md }}
+        contentContainerStyle={{ gap: spacing.sm, paddingVertical: spacing.lg }}
       >
-        {CATEGORIES.map((c) => {
-          const active = filter === c;
+        {FILTERS.map((f) => {
+          const on = filter === f.value;
           return (
             <Pressable
-              key={c}
-              onPress={() => setFilter(c)}
+              key={f.value}
+              onPress={() => setFilter(f.value)}
               style={{
                 paddingHorizontal: spacing.lg,
-                paddingVertical: 8,
+                paddingVertical: 9,
                 borderRadius: radius.pill,
-                backgroundColor: active ? t.brand : t.surface,
+                backgroundColor: on ? palette.text : palette.surface,
+                borderWidth: 1,
+                borderColor: on ? palette.text : palette.border,
               }}
             >
-              <Text style={{ color: active ? '#fff' : t.textMuted, fontSize: 13, fontWeight: '600' }}>{c}</Text>
+              <Txt variant="label" color={on ? palette.bg : palette.textMuted}>
+                {f.label}
+              </Txt>
             </Pressable>
           );
         })}
       </ScrollView>
 
-      <SectionTitle>{tasks.length} task{tasks.length === 1 ? '' : 's'}</SectionTitle>
-
-      {tasks.length === 0 ? (
+      {open.length === 0 && done.length === 0 ? (
         <EmptyState
-          title="No tasks found"
-          message={search || filter !== 'all' ? 'Try another filter or search term.' : 'Add your first task above.'}
+          icon="checkbox-outline"
+          title="Nothing here"
+          message={filter !== 'all' ? 'No tasks in this category.' : 'Add your first task above.'}
         />
       ) : (
-        <View style={{ gap: spacing.sm }}>
-          {tasks.map((task) => (
-            <Card key={task.id} accent={categoryColor[task.category]} onPress={() => router.push(`/task/${task.id}`)}>
-              <View style={{ flexDirection: 'row', alignItems: 'center', gap: spacing.md }}>
-                <Pressable
-                  hitSlop={10}
-                  onPress={async () => {
-                    await setTaskStatus(task.id, task.status === 'completed' ? 'not_started' : 'completed');
-                    bump();
-                  }}
-                >
-                  <Ionicons
-                    name={task.status === 'completed' ? 'checkmark-circle' : 'ellipse-outline'}
-                    size={24}
-                    color={task.status === 'completed' ? t.green : t.textFaint}
-                  />
-                </Pressable>
-                <View style={{ flex: 1 }}>
-                  <Text
-                    style={{
-                      color: t.text,
-                      fontSize: 15,
-                      fontWeight: '600',
-                      textDecorationLine: task.status === 'completed' ? 'line-through' : 'none',
-                      opacity: task.status === 'completed' ? 0.5 : 1,
-                    }}
-                  >
-                    {task.title}
-                  </Text>
-                  <View style={{ flexDirection: 'row', gap: spacing.sm, marginTop: 6 }}>
-                    <Badge label={task.category} color={categoryColor[task.category]} />
-                    <Badge
-                      label={task.priority}
-                      color={task.priority === 'high' ? t.red : task.priority === 'low' ? t.textFaint : t.amber}
-                    />
-                  </View>
-                </View>
-                <Ionicons name="chevron-forward" size={18} color={t.textFaint} />
-              </View>
-            </Card>
-          ))}
+        <View style={{ gap: spacing.lg }}>
+          {open.length > 0 ? (
+            <View style={{ gap: spacing.sm }}>
+              <Txt variant="overline" color={palette.textMuted}>
+                To do · {open.length}
+              </Txt>
+              <List items={open} />
+            </View>
+          ) : null}
+          {done.length > 0 ? (
+            <View style={{ gap: spacing.sm }}>
+              <Txt variant="overline" color={palette.textMuted}>
+                Done · {done.length}
+              </Txt>
+              <List items={done} />
+            </View>
+          ) : null}
         </View>
       )}
 
-      {error ? <Text style={{ color: t.red, marginTop: spacing.lg }}>{error}</Text> : null}
+      {error ? <ErrorText>{error}</ErrorText> : null}
     </Screen>
   );
 }

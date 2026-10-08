@@ -1,215 +1,401 @@
 import { Ionicons } from '@expo/vector-icons';
 import { useRouter } from 'expo-router';
 import { useState } from 'react';
-import { Pressable, RefreshControl, Text, TextInput, View } from 'react-native';
+import { Pressable, RefreshControl, View } from 'react-native';
 
-import { Badge, Card, EmptyState, PageHeader, ProgressBar, Screen, SectionTitle, Stat } from '@/components/ui';
+import { Avatar } from '@/components/side-nav';
 import {
-  convertCaptureToTask,
-  createCapture,
-  fetchCaptures,
-  fetchEvents,
+  Button,
+  Card,
+  CheckCircle,
+  Chip,
+  Columns,
+  EmptyState,
+  ErrorText,
+  IconTile,
+  Metric,
+  Ring,
+  Screen,
+  SectionTitle,
+  Txt,
+} from '@/components/ui';
+import {
+  fetchActiveDietPlan,
+  fetchMealLogs,
+  fetchMyPrograms,
+  fetchRecentSessions,
   fetchTasks,
   setTaskStatus,
-  today,
 } from '@/lib/api';
 import { useAuth } from '@/lib/auth';
+import { WEEKDAYS, isoDayOfWeek, shortDate, todayIso, weekDates } from '@/lib/dates';
+import {
+  currentStreak,
+  exerciseCount,
+  programmesOn,
+  statusIndex,
+  type ProgramWithCount,
+} from '@/lib/schedule';
 import { useAsync } from '@/lib/useAsync';
-import { categoryColor, radius, spacing, useTheme } from '@/theme';
+import { font, palette, spacing, useLayout } from '@/theme';
 
-export default function DashboardScreen() {
-  const t = useTheme();
+function greeting() {
+  const h = new Date().getHours();
+  if (h < 5) return 'Up late';
+  if (h < 12) return 'Good morning';
+  if (h < 18) return 'Good afternoon';
+  return 'Good evening';
+}
+
+export default function TodayScreen() {
   const router = useRouter();
-  const { profile, session, signOut } = useAuth();
-  const userId = session?.user.id;
-  const date = today();
+  const { wide } = useLayout();
+  const { profile } = useAuth();
+  const today = todayIso();
   const [nonce, setNonce] = useState(0);
   const bump = () => setNonce((n) => n + 1);
 
-  const tasks = useAsync(() => fetchTasks({ date }), [date, nonce]);
-  const events = useAsync(() => fetchEvents(date), [date, nonce]);
-  const captures = useAsync(() => fetchCaptures(), [nonce]);
+  const programs = useAsync(() => fetchMyPrograms(), [nonce]);
+  const sessions = useAsync(() => fetchRecentSessions(60), [nonce]);
+  const tasks = useAsync(() => fetchTasks({ date: today }), [today, nonce]);
+  const plan = useAsync(() => fetchActiveDietPlan(), [nonce]);
+  const meals = useAsync(() => fetchMealLogs(today), [today, nonce]);
 
-  const [captureText, setCaptureText] = useState('');
-  const [busy, setBusy] = useState(false);
+  const list = (programs.data ?? []) as ProgramWithCount[];
+  const statusOn = statusIndex(sessions.data ?? []);
+  const todays = programmesOn(list, today);
+  const featured = todays.find((p) => statusOn(p.id, today) !== 'completed') ?? todays[0];
+  const week = weekDates(today);
+  const scheduledDays = week.filter((d) => programmesOn(list, d).length > 0);
+  const doneDays = scheduledDays.filter((d) =>
+    programmesOn(list, d).some((p) => statusOn(p.id, d) === 'completed'),
+  );
+  const streak = currentStreak(sessions.data ?? [], today);
 
-  const list = tasks.data ?? [];
-  const done = list.filter((x) => x.status === 'completed').length;
-  const firstName = (profile?.full_name ?? '').split(' ')[0];
+  const taskList = tasks.data ?? [];
+  const tasksDone = taskList.filter((x) => x.status === 'completed').length;
 
-  async function toggle(id: string, current: string) {
+  const kcalTarget = plan.data?.calories ?? null;
+  // Same rule as the Nutrition tab: a logged meal is an eaten meal. Counting
+  // differently here would show two calorie totals for one day.
+  const kcalEaten = (meals.data ?? []).reduce((sum, m) => sum + (m.calories ?? 0), 0);
+
+  const firstName = (profile?.full_name ?? '').trim().split(' ')[0];
+  const dateLine = `${WEEKDAYS[isoDayOfWeek(today)]}, ${shortDate(today)}`;
+
+  async function toggleTask(id: string, current: string) {
     await setTaskStatus(id, current === 'completed' ? 'not_started' : 'completed');
     bump();
   }
 
-  async function submitCapture() {
-    if (!captureText.trim() || !userId) return;
-    setBusy(true);
-    try {
-      await createCapture(userId, captureText.trim());
-      setCaptureText('');
-      bump();
-    } finally {
-      setBusy(false);
-    }
-  }
+  const refreshing = programs.loading || tasks.loading;
 
-  const refreshing = tasks.loading || events.loading;
-
-  return (
-    <Screen refreshControl={<RefreshControl refreshing={refreshing} onRefresh={bump} tintColor={t.brand} />}>
-      <PageHeader
-        title={firstName ? `Good to see you, ${firstName}` : 'Dashboard'}
-        subtitle="Your daily control center."
-      />
-
-      <View style={{ flexDirection: 'row', gap: spacing.md, flexWrap: 'wrap' }}>
-        <Stat label="Today's tasks" value={`${done}/${list.length}`} hint="completed" />
-        <Stat label="Events today" value={String(events.data?.length ?? 0)} hint="scheduled" />
+  const header = (
+    <View
+      style={{
+        flexDirection: 'row',
+        alignItems: 'center',
+        justifyContent: 'space-between',
+        marginBottom: wide ? spacing.xxl : spacing.xl,
+      }}
+    >
+      <View style={{ flex: 1 }}>
+        <Txt variant="overline" color={palette.textMuted}>
+          {dateLine}
+        </Txt>
+        <Txt variant={wide ? 'display' : 'title'} style={{ marginTop: 6 }}>
+          {greeting()}
+          {firstName ? `, ${firstName}` : ''}
+        </Txt>
       </View>
+      {!wide ? (
+        <Pressable onPress={() => router.push('/profile')} accessibilityLabel="Profile">
+          <Avatar name={profile?.full_name ?? profile?.email ?? 'M'} size={42} />
+        </Pressable>
+      ) : null}
+    </View>
+  );
 
-      <Card style={{ marginTop: spacing.md }}>
-        <Text style={{ color: t.textMuted, fontSize: 13, marginBottom: spacing.sm }}>Daily progress</Text>
-        <ProgressBar value={done} max={Math.max(list.length, 1)} />
-        <Text style={{ color: t.textFaint, fontSize: 12, marginTop: spacing.sm }}>
-          {list.length === 0
-            ? 'Nothing scheduled yet'
-            : `${Math.round((done / list.length) * 100)}% of today complete`}
-        </Text>
-      </Card>
+  const hero = (
+    <WorkoutHero
+      program={featured}
+      status={featured ? statusOn(featured.id, today) : undefined}
+      extra={todays.length - 1}
+      onOpen={() => (featured ? router.push(`/workout/${featured.id}`) : router.push('/fitness'))}
+    />
+  );
 
-      <SectionTitle>Quick Capture</SectionTitle>
-      <Card>
-        <View style={{ flexDirection: 'row', gap: spacing.sm, alignItems: 'center' }}>
-          <TextInput
-            value={captureText}
-            onChangeText={setCaptureText}
-            placeholder="Capture a thought, task, or idea…"
-            placeholderTextColor={t.textFaint}
-            onSubmitEditing={submitCapture}
-            returnKeyType="done"
-            style={{
-              flex: 1,
-              color: t.text,
-              backgroundColor: t.surfaceRaised,
-              borderRadius: radius.sm,
-              paddingHorizontal: spacing.md,
-              paddingVertical: 12,
-              fontSize: 15,
-            }}
-          />
-          <Pressable
-            onPress={submitCapture}
-            disabled={busy || !captureText.trim()}
-            style={{
-              backgroundColor: t.brand,
-              borderRadius: radius.sm,
-              padding: 12,
-              opacity: busy || !captureText.trim() ? 0.4 : 1,
-            }}
-          >
-            <Ionicons name="add" size={20} color="#fff" />
-          </Pressable>
-        </View>
-
-        {(captures.data ?? []).slice(0, 4).map((c) => (
-          <View
-            key={c.id}
-            style={{
-              flexDirection: 'row',
-              alignItems: 'center',
-              justifyContent: 'space-between',
-              marginTop: spacing.md,
-              gap: spacing.sm,
-            }}
-          >
-            <Text style={{ color: t.textMuted, fontSize: 14, flex: 1 }} numberOfLines={1}>
-              {c.content}
-            </Text>
-            {c.converted_task_id ? (
-              <Badge label="Converted" color={t.green} />
-            ) : (
-              <Pressable
-                onPress={async () => {
-                  if (!userId) return;
-                  await convertCaptureToTask(c, userId);
-                  bump();
+  const weekCard = (
+    <Card>
+      <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
+        <Txt variant="overline" color={palette.textMuted}>
+          This week
+        </Txt>
+        <Txt variant="caption" color={palette.textMuted}>
+          {doneDays.length} of {scheduledDays.length} sessions
+        </Txt>
+      </View>
+      <View style={{ flexDirection: 'row', justifyContent: 'space-between', marginTop: spacing.lg }}>
+        {week.map((date) => {
+          const scheduled = programmesOn(list, date).length > 0;
+          const done = programmesOn(list, date).some((p) => statusOn(p.id, date) === 'completed');
+          const isToday = date === today;
+          return (
+            <View key={date} style={{ alignItems: 'center', gap: 8 }}>
+              <Txt
+                variant="caption"
+                color={isToday ? palette.text : palette.textFaint}
+                style={{ fontFamily: isToday ? font.bold : font.medium }}
+              >
+                {WEEKDAYS[isoDayOfWeek(date)].charAt(0)}
+              </Txt>
+              <View
+                style={{
+                  width: 34,
+                  height: 34,
+                  borderRadius: 17,
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                  backgroundColor: done ? palette.volt : 'transparent',
+                  borderWidth: done ? 0 : 2,
+                  borderColor: scheduled ? (isToday ? palette.volt : palette.surfaceHigh) : 'transparent',
                 }}
               >
-                <Text style={{ color: t.brand, fontSize: 13, fontWeight: '600' }}>Convert to task</Text>
-              </Pressable>
-            )}
-          </View>
-        ))}
-      </Card>
+                {done ? (
+                  <Ionicons name="checkmark" size={17} color={palette.voltText} />
+                ) : (
+                  <Txt
+                    variant="caption"
+                    color={scheduled ? palette.text : palette.textFaint}
+                    style={{ fontFamily: font.bold }}
+                  >
+                    {Number(date.slice(8, 10))}
+                  </Txt>
+                )}
+              </View>
+            </View>
+          );
+        })}
+      </View>
+    </Card>
+  );
 
-      <SectionTitle>Today&apos;s Tasks</SectionTitle>
-      {list.length === 0 ? (
-        <EmptyState title="Nothing scheduled" message="Capture something above or add a task to get started." />
+  const metrics = (
+    <View style={{ flexDirection: 'row', gap: spacing.md }}>
+      <Card style={{ flex: 1 }}>
+        <IconTile name="flame" color={palette.coral} size={32} />
+        <View style={{ marginTop: spacing.md }}>
+          <Metric value={streak} unit={streak === 1 ? 'day' : 'days'} label="Streak" />
+        </View>
+      </Card>
+      <Card style={{ flex: 1 }}>
+        <IconTile name="checkmark-done" size={32} />
+        <View style={{ marginTop: spacing.md }}>
+          <Metric value={`${tasksDone}/${taskList.length}`} label="Tasks today" />
+        </View>
+      </Card>
+    </View>
+  );
+
+  const nutritionCard = (
+    <Card onPress={() => router.push('/nutrition')}>
+      <View style={{ flexDirection: 'row', alignItems: 'center', gap: spacing.lg }}>
+        <Ring value={kcalEaten} max={kcalTarget ?? 1} size={68} color={palette.coral}>
+          <Ionicons name="restaurant" size={20} color={palette.coral} />
+        </Ring>
+        <View style={{ flex: 1 }}>
+          <Txt variant="overline" color={palette.textMuted}>
+            Nutrition
+          </Txt>
+          {kcalTarget ? (
+            <>
+              <View style={{ flexDirection: 'row', alignItems: 'baseline', gap: 4, marginTop: 4 }}>
+                <Txt variant="number" style={{ fontSize: 24 }}>
+                  {Math.round(kcalEaten)}
+                </Txt>
+                <Txt variant="caption" color={palette.textMuted}>
+                  / {kcalTarget} kcal
+                </Txt>
+              </View>
+              <Txt variant="caption" color={palette.textMuted} numberOfLines={1}>
+                {plan.data?.title}
+              </Txt>
+            </>
+          ) : (
+            <Txt variant="label" color={palette.textMuted} style={{ marginTop: 4 }}>
+              Your coach has not set a plan yet
+            </Txt>
+          )}
+        </View>
+        <Ionicons name="chevron-forward" size={18} color={palette.textFaint} />
+      </View>
+    </Card>
+  );
+
+  const taskSection = (
+    <View>
+      <SectionTitle action="See all" onAction={() => router.push('/tasks')}>
+        Today&apos;s tasks
+      </SectionTitle>
+      {taskList.length === 0 ? (
+        <EmptyState icon="checkbox-outline" title="All clear" message="Nothing on your list for today." />
       ) : (
-        <View style={{ gap: spacing.sm }}>
-          {list.map((task) => (
-            <Card key={task.id} accent={categoryColor[task.category]} onPress={() => router.push(`/task/${task.id}`)}>
-              <View style={{ flexDirection: 'row', alignItems: 'center', gap: spacing.md }}>
-                <Pressable onPress={() => toggle(task.id, task.status)} hitSlop={10}>
-                  <Ionicons
-                    name={task.status === 'completed' ? 'checkmark-circle' : 'ellipse-outline'}
-                    size={24}
-                    color={task.status === 'completed' ? t.green : t.textFaint}
-                  />
-                </Pressable>
+        <Card padded={false}>
+          {taskList.map((task, i) => {
+            const done = task.status === 'completed';
+            return (
+              <Pressable
+                key={task.id}
+                onPress={() => router.push(`/task/${task.id}`)}
+                style={{
+                  flexDirection: 'row',
+                  alignItems: 'center',
+                  gap: spacing.md,
+                  paddingHorizontal: 18,
+                  paddingVertical: 14,
+                  borderTopWidth: i === 0 ? 0 : 1,
+                  borderTopColor: palette.border,
+                }}
+              >
                 <View style={{ flex: 1 }}>
-                  <Text
-                    style={{
-                      color: t.text,
-                      fontSize: 15,
-                      fontWeight: '600',
-                      textDecorationLine: task.status === 'completed' ? 'line-through' : 'none',
-                      opacity: task.status === 'completed' ? 0.5 : 1,
-                    }}
+                  <Txt
+                    variant="label"
+                    color={done ? palette.textFaint : palette.text}
+                    style={{ textDecorationLine: done ? 'line-through' : 'none' }}
                   >
                     {task.title}
-                  </Text>
-                  <View style={{ flexDirection: 'row', gap: spacing.sm, marginTop: 6, alignItems: 'center' }}>
-                    <Badge label={task.category} color={categoryColor[task.category]} />
-                    {task.duration_minutes ? (
-                      <Text style={{ color: t.textFaint, fontSize: 12 }}>{task.duration_minutes} min</Text>
-                    ) : null}
-                  </View>
+                  </Txt>
+                  {task.source === 'assigned' ? (
+                    <Txt variant="caption" color={palette.textMuted} style={{ marginTop: 2 }}>
+                      From your coach
+                    </Txt>
+                  ) : null}
                 </View>
-                <Ionicons name="chevron-forward" size={18} color={t.textFaint} />
-              </View>
-            </Card>
-          ))}
-        </View>
+                <CheckCircle
+                  done={done}
+                  label={`${task.title}, ${done ? 'done' : 'not done'}`}
+                  onPress={() => toggleTask(task.id, task.status)}
+                />
+              </Pressable>
+            );
+          })}
+        </Card>
       )}
+    </View>
+  );
 
-      <SectionTitle>Today&apos;s Calendar</SectionTitle>
-      {(events.data ?? []).length === 0 ? (
-        <EmptyState title="No events today" message="Your schedule is clear." />
+  return (
+    <Screen refreshControl={<RefreshControl refreshing={refreshing} onRefresh={bump} tintColor={palette.volt} />}>
+      {header}
+
+      {wide ? (
+        <Columns ratio={[3, 2]}>
+          <View style={{ gap: spacing.xl }}>
+            {hero}
+            {taskSection}
+          </View>
+          <View style={{ gap: spacing.lg }}>
+            {weekCard}
+            {metrics}
+            {nutritionCard}
+          </View>
+        </Columns>
       ) : (
-        <View style={{ gap: spacing.sm }}>
-          {(events.data ?? []).map((e) => (
-            <Card key={e.id} accent={categoryColor[e.category]}>
-              <Text style={{ color: t.text, fontSize: 15, fontWeight: '600' }}>{e.title}</Text>
-              <Text style={{ color: t.textMuted, fontSize: 13, marginTop: 4 }}>
-                {new Date(e.starts_at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
-                {e.location ? ` · ${e.location}` : ''}
-              </Text>
-            </Card>
-          ))}
+        <View style={{ gap: spacing.md }}>
+          {hero}
+          {weekCard}
+          {metrics}
+          {nutritionCard}
+          {taskSection}
         </View>
       )}
 
-      {tasks.error ? (
-        <Text style={{ color: t.red, fontSize: 13, marginTop: spacing.lg }}>{tasks.error}</Text>
+      {programs.error ? <ErrorText>{programs.error}</ErrorText> : null}
+    </Screen>
+  );
+}
+
+/** The one thing to do today, as large as the screen allows. */
+function WorkoutHero({
+  program,
+  status,
+  extra,
+  onOpen,
+}: {
+  program?: ProgramWithCount;
+  status?: string;
+  extra: number;
+  onOpen: () => void;
+}) {
+  if (!program) {
+    return (
+      <Card style={{ padding: spacing.xl }}>
+        <IconTile name="moon" color={palette.sky} size={44} />
+        <Txt variant="title" style={{ marginTop: spacing.lg }}>
+          Rest day
+        </Txt>
+        <Txt color={palette.textMuted} style={{ marginTop: spacing.xs }}>
+          Nothing scheduled today. Recovery is part of the programme.
+        </Txt>
+        <Button
+          label="See your week"
+          variant="secondary"
+          icon="calendar-outline"
+          onPress={onOpen}
+          style={{ marginTop: spacing.xl, alignSelf: 'flex-start' }}
+        />
+      </Card>
+    );
+  }
+
+  const done = status === 'completed';
+  const started = status === 'in_progress';
+
+  return (
+    <Card highlight={!done} style={{ padding: spacing.xl }}>
+      <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>
+        <Txt variant="overline" color={palette.volt}>
+          Today&apos;s workout
+        </Txt>
+        {done ? <Chip label="Completed" solid /> : started ? <Chip label="In progress" color={palette.sun} /> : null}
+      </View>
+
+      <Txt variant="title" style={{ marginTop: spacing.md, fontSize: 30, lineHeight: 36 }}>
+        {program.name}
+      </Txt>
+      {program.goal ? (
+        <Txt color={palette.textMuted} style={{ marginTop: spacing.xs }}>
+          {program.goal}
+        </Txt>
       ) : null}
 
-      <Pressable onPress={signOut} style={{ marginTop: spacing.xxl, alignItems: 'center' }}>
-        <Text style={{ color: t.textFaint, fontSize: 14 }}>
-          Sign out{profile?.email ? ` (${profile.email})` : ''}
-        </Text>
-      </Pressable>
-    </Screen>
+      <View style={{ flexDirection: 'row', gap: spacing.xl, marginTop: spacing.xl }}>
+        <Metric value={exerciseCount(program)} label="Exercises" />
+        {program.duration_minutes ? <Metric value={program.duration_minutes} unit="min" label="Duration" /> : null}
+        <Metric value={program.difficulty.charAt(0).toUpperCase() + program.difficulty.slice(1)} label="Level" />
+      </View>
+
+      {program.target_muscles.length > 0 ? (
+        <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6, marginTop: spacing.lg }}>
+          {program.target_muscles.slice(0, 4).map((m) => (
+            <Chip key={m} label={m} />
+          ))}
+        </View>
+      ) : null}
+
+      <Button
+        label={done ? 'Review workout' : started ? 'Continue workout' : 'Start workout'}
+        icon={done ? 'eye-outline' : 'play'}
+        variant={done ? 'secondary' : 'primary'}
+        onPress={onOpen}
+        style={{ marginTop: spacing.xl }}
+      />
+      {extra > 0 ? (
+        <Txt variant="caption" color={palette.textMuted} style={{ marginTop: spacing.md, textAlign: 'center' }}>
+          +{extra} more scheduled today
+        </Txt>
+      ) : null}
+
+    </Card>
   );
 }

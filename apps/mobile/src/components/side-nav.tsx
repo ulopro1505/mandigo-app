@@ -1,157 +1,207 @@
 import { Ionicons } from '@expo/vector-icons';
 import { Tabs } from 'expo-router';
 import type { ComponentProps } from 'react';
-import { Pressable, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
+import { Pressable, View } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
-import { breakpoint, radius, spacing, useTheme } from '@/theme';
+import { useAuth } from '@/lib/auth';
+import { font, palette, radius, spacing, useLayout } from '@/theme';
+import { Txt, type IconName } from './ui';
 
-/* Expo SDK 57 vendors React Navigation inside expo-router, so there is no
-   @react-navigation/bottom-tabs package to import the props type from. Deriving
-   it from the public Tabs component avoids reaching into expo-router/build,
-   which is free to move between patch releases. */
+/* Expo SDK 57 vendors React Navigation inside expo-router, so the props type is
+   derived from the public Tabs component instead of reaching into its build. */
 type TabBarProps = Parameters<NonNullable<ComponentProps<typeof Tabs>['tabBar']>>[0];
 
-/** Icon per route, kept here so the tab bar and the sidebar cannot drift. */
-const icons: Record<string, keyof typeof Ionicons.glyphMap> = {
-  index: 'grid-outline',
-  tasks: 'checkbox-outline',
-  calendar: 'calendar-outline',
-  fitness: 'barbell-outline',
-  nutrition: 'restaurant-outline',
+/** What appears in the bar, in order. Routes not listed here (task detail,
+ *  the old calendar) still exist but are reached from inside a page. */
+const ITEMS: Record<string, { label: string; icon: IconName; iconOn: IconName }> = {
+  index: { label: 'Today', icon: 'home-outline', iconOn: 'home' },
+  fitness: { label: 'Training', icon: 'barbell-outline', iconOn: 'barbell' },
+  nutrition: { label: 'Nutrition', icon: 'restaurant-outline', iconOn: 'restaurant' },
+  tasks: { label: 'Tasks', icon: 'checkbox-outline', iconOn: 'checkbox' },
+  profile: { label: 'Profile', icon: 'person-outline', iconOn: 'person' },
 };
 
-/** One tab bar that renders as a bottom bar on a phone and as a left sidebar on
- *  a wide screen -- the same app served to both, which is what "opens as a
- *  website on desktop" means here. Driven by width, not platform, so a rotated
- *  tablet and a narrow browser window both get the layout that fits. */
-export function AdaptiveTabBar({ state, descriptors, navigation }: TabBarProps) {
-  const t = useTheme();
-  const { width } = useWindowDimensions();
-  const wide = width >= breakpoint.tablet;
+/** A phone gets a bottom bar; a browser gets a sidebar. Two different
+ *  components rather than one stretched: a 72px-wide bottom bar spread across
+ *  a monitor looks like an accident. */
+export function AdaptiveTabBar({ state, navigation }: TabBarProps) {
+  const { wide } = useLayout();
 
-  const items = state.routes.map((route, index) => {
-    const { options } = descriptors[route.key];
-    const label = (options.title ?? route.name) as string;
-    const focused = state.index === index;
+  const items = state.routes
+    .filter((route) => ITEMS[route.name])
+    .map((route) => {
+      const focused = state.routes[state.index]?.key === route.key;
+      const onPress = () => {
+        const event = navigation.emit({ type: 'tabPress', target: route.key, canPreventDefault: true });
+        if (!focused && !event.defaultPrevented) navigation.navigate(route.name);
+      };
+      return { key: route.key, ...ITEMS[route.name], focused, onPress };
+    });
 
-    function onPress() {
-      const event = navigation.emit({ type: 'tabPress', target: route.key, canPreventDefault: true });
-      if (!focused && !event.defaultPrevented) navigation.navigate(route.name);
-    }
+  return wide ? <Sidebar items={items} /> : <BottomBar items={items} />;
+}
 
-    return { key: route.key, name: route.name, label, focused, onPress };
-  });
+type Item = { key: string; label: string; icon: IconName; iconOn: IconName; focused: boolean; onPress: () => void };
 
-  if (!wide) {
-    return (
-      <View
-        style={{
-          flexDirection: 'row',
-          backgroundColor: t.surface,
-          borderTopColor: t.border,
-          borderTopWidth: StyleSheet.hairlineWidth,
-          paddingBottom: spacing.lg,
-          paddingTop: spacing.sm,
-        }}
-      >
-        {items.map((item) => (
-          <Pressable
-            key={item.key}
-            onPress={item.onPress}
-            accessibilityRole="button"
-            accessibilityState={item.focused ? { selected: true } : {}}
-            style={{ flex: 1, alignItems: 'center', gap: 3 }}
-          >
-            <Ionicons
-              name={icons[item.name] ?? 'ellipse-outline'}
-              size={22}
-              color={item.focused ? t.brand : t.textFaint}
-            />
-            <Text
-              style={{
-                color: item.focused ? t.brand : t.textFaint,
-                fontSize: 11,
-                fontWeight: '600',
-              }}
-            >
-              {item.label}
-            </Text>
-          </Pressable>
-        ))}
-      </View>
-    );
-  }
-
+function BottomBar({ items }: { items: Item[] }) {
+  const insets = useSafeAreaInsets();
   return (
     <View
       style={{
-        width: 240,
-        backgroundColor: t.surface,
-        borderRightColor: t.border,
-        borderRightWidth: StyleSheet.hairlineWidth,
-        padding: spacing.md,
-        gap: 2,
+        flexDirection: 'row',
+        backgroundColor: palette.bg,
+        borderTopWidth: 1,
+        borderTopColor: palette.border,
+        paddingTop: 10,
+        paddingBottom: Math.max(insets.bottom, 12),
       }}
     >
-      <View
-        style={{
-          flexDirection: 'row',
-          alignItems: 'center',
-          gap: spacing.md,
-          paddingHorizontal: spacing.sm,
-          paddingVertical: spacing.lg,
-        }}
-      >
-        <View
-          style={{
-            width: 36,
-            height: 36,
-            borderRadius: radius.md,
-            backgroundColor: t.brand,
-            alignItems: 'center',
-            justifyContent: 'center',
-          }}
-        >
-          <Text style={{ color: t.brandText, fontWeight: '800', fontSize: 15 }}>M</Text>
-        </View>
-        <View>
-          <Text style={{ color: t.text, fontWeight: '700', fontSize: 15 }}>Mandigo</Text>
-          <Text style={{ color: t.textMuted, fontSize: 11 }}>Personal OS</Text>
-        </View>
-      </View>
-
       {items.map((item) => (
         <Pressable
           key={item.key}
           onPress={item.onPress}
-          accessibilityRole="button"
-          accessibilityState={item.focused ? { selected: true } : {}}
-          style={{
-            flexDirection: 'row',
-            alignItems: 'center',
-            gap: spacing.md,
-            paddingHorizontal: spacing.md,
-            paddingVertical: 10,
-            borderRadius: radius.md,
-            backgroundColor: item.focused ? t.accent : 'transparent',
-          }}
+          accessibilityRole="tab"
+          accessibilityState={{ selected: item.focused }}
+          accessibilityLabel={item.label}
+          style={{ flex: 1, alignItems: 'center', gap: 4 }}
         >
           <Ionicons
-            name={icons[item.name] ?? 'ellipse-outline'}
-            size={19}
-            color={item.focused ? t.accentText : t.textMuted}
+            name={item.focused ? item.iconOn : item.icon}
+            size={23}
+            color={item.focused ? palette.volt : palette.textFaint}
           />
-          <Text
-            style={{
-              color: item.focused ? t.accentText : t.textMuted,
-              fontSize: 14,
-              fontWeight: item.focused ? '600' : '500',
-            }}
+          <Txt
+            variant="caption"
+            color={item.focused ? palette.text : palette.textFaint}
+            style={{ fontSize: 11, fontFamily: item.focused ? font.bold : font.medium }}
           >
             {item.label}
-          </Text>
+          </Txt>
         </Pressable>
       ))}
+    </View>
+  );
+}
+
+function Sidebar({ items }: { items: Item[] }) {
+  const { profile, signOut } = useAuth();
+  const name = profile?.full_name ?? profile?.email ?? 'Member';
+
+  return (
+    <View
+      style={{
+        width: 248,
+        backgroundColor: palette.bg,
+        borderRightWidth: 1,
+        borderRightColor: palette.border,
+        paddingHorizontal: spacing.lg,
+        paddingVertical: spacing.xl,
+      }}
+    >
+      <View style={{ flexDirection: 'row', alignItems: 'center', gap: spacing.md, paddingHorizontal: 6 }}>
+        <Logo />
+        <Txt variant="heading" style={{ letterSpacing: -0.4 }}>
+          Mandigo
+        </Txt>
+      </View>
+
+      <View style={{ marginTop: spacing.xxl, gap: 4 }}>
+        {items.map((item) => (
+          <Pressable
+            key={item.key}
+            onPress={item.onPress}
+            accessibilityRole="tab"
+            accessibilityState={{ selected: item.focused }}
+            style={({ hovered }: { hovered?: boolean; pressed: boolean }) => ({
+              flexDirection: 'row',
+              alignItems: 'center',
+              gap: spacing.md,
+              paddingHorizontal: spacing.md,
+              paddingVertical: 11,
+              borderRadius: radius.md,
+              backgroundColor: item.focused
+                ? palette.surfaceRaised
+                : hovered
+                  ? palette.surface
+                  : 'transparent',
+            })}
+          >
+            <Ionicons
+              name={item.focused ? item.iconOn : item.icon}
+              size={20}
+              color={item.focused ? palette.volt : palette.textMuted}
+            />
+            <Txt variant="label" color={item.focused ? palette.text : palette.textMuted}>
+              {item.label}
+            </Txt>
+          </Pressable>
+        ))}
+      </View>
+
+      <View
+        style={{
+          marginTop: 'auto',
+          flexDirection: 'row',
+          alignItems: 'center',
+          gap: spacing.md,
+          padding: spacing.md,
+          borderRadius: radius.md,
+          backgroundColor: palette.surface,
+          borderWidth: 1,
+          borderColor: palette.border,
+        }}
+      >
+        <Avatar name={name} size={34} />
+        <View style={{ flex: 1, minWidth: 0 }}>
+          <Txt variant="label" numberOfLines={1}>
+            {name}
+          </Txt>
+          <Txt variant="caption" color={palette.textMuted} numberOfLines={1}>
+            {profile?.email ?? ''}
+          </Txt>
+        </View>
+        <Pressable onPress={signOut} hitSlop={8} accessibilityLabel="Sign out">
+          <Ionicons name="log-out-outline" size={19} color={palette.textMuted} />
+        </Pressable>
+      </View>
+    </View>
+  );
+}
+
+export function Logo({ size = 34 }: { size?: number }) {
+  return (
+    <View
+      style={{
+        width: size,
+        height: size,
+        borderRadius: size * 0.3,
+        backgroundColor: palette.volt,
+        alignItems: 'center',
+        justifyContent: 'center',
+      }}
+    >
+      <Txt style={{ fontFamily: font.heavy, fontSize: size * 0.5, lineHeight: size * 0.6 }} color={palette.voltText}>
+        M
+      </Txt>
+    </View>
+  );
+}
+
+export function Avatar({ name, size = 40 }: { name: string; size?: number }) {
+  const initial = name.trim().charAt(0).toUpperCase() || 'M';
+  return (
+    <View
+      style={{
+        width: size,
+        height: size,
+        borderRadius: size / 2,
+        backgroundColor: palette.surfaceHigh,
+        alignItems: 'center',
+        justifyContent: 'center',
+      }}
+    >
+      <Txt style={{ fontFamily: font.bold, fontSize: size * 0.42 }}>{initial}</Txt>
     </View>
   );
 }

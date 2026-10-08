@@ -1,30 +1,42 @@
 import { Ionicons } from '@expo/vector-icons';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useEffect, useState } from 'react';
-import { ActivityIndicator, Pressable, Text, View } from 'react-native';
+import { Pressable, View } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
-import { Badge, Card, EmptyState, Loading, ProgressBar, Screen, SectionTitle } from '@/components/ui';
 import {
-  fetchSessionSets,
-  fetchWorkoutExercises,
-  openSession,
-  setExerciseCompleted,
-} from '@/lib/api';
+  BackButton,
+  Button,
+  Card,
+  CheckCircle,
+  Chip,
+  Columns,
+  EmptyState,
+  ErrorText,
+  Loading,
+  Metric,
+  ProgressBar,
+  Ring,
+  Screen,
+  Txt,
+} from '@/components/ui';
+import { fetchSessionSets, fetchWorkoutExercises, openSession, setExerciseCompleted } from '@/lib/api';
 import { useAuth } from '@/lib/auth';
 import { supabase } from '@/lib/supabase';
 import type { Workout } from '@/lib/types';
 import { useAsync } from '@/lib/useAsync';
-import { radius, spacing, useTheme } from '@/theme';
+import { font, palette, radius, spacing, useLayout } from '@/theme';
 
-export default function WorkoutDetailScreen() {
-  const t = useTheme();
+export default function WorkoutScreen() {
   const router = useRouter();
+  const insets = useSafeAreaInsets();
+  const { wide } = useLayout();
   const { session: auth } = useAuth();
   const { id } = useLocalSearchParams<{ id: string }>();
 
-  // Which exercises are ticked, keyed by workout_exercise id. Seeded from the
-  // database so progress survives closing the app, and echoed optimistically so
-  // a tap feels instant on a phone with a slow connection.
+  // Ticked exercises by workout_exercise id. Seeded from the database so
+  // progress survives closing the app, and set optimistically so a tap feels
+  // instant on a slow gym connection.
   const [done, setDone] = useState<Record<string, boolean>>({});
   const [sessionId, setSessionId] = useState<string | null>(null);
   const [saving, setSaving] = useState<string | null>(null);
@@ -35,21 +47,18 @@ export default function WorkoutDetailScreen() {
     if (e) throw new Error(e.message);
     return data as Workout;
   }, [id]);
-
   const exercises = useAsync(() => fetchWorkoutExercises(id), [id]);
 
   const userId = auth?.user.id;
   useEffect(() => {
     let cancelled = false;
     if (!userId || !id) return;
-
     (async () => {
       try {
         const s = await openSession(userId, id);
         const sets = await fetchSessionSets(s.id);
         if (cancelled) return;
         setSessionId(s.id);
-        // A set row exists only for a finished set, so any row means ticked.
         setDone(
           Object.fromEntries(
             sets
@@ -61,7 +70,6 @@ export default function WorkoutDetailScreen() {
         if (!cancelled) setError(e instanceof Error ? e.message : String(e));
       }
     })();
-
     return () => {
       cancelled = true;
     };
@@ -73,10 +81,8 @@ export default function WorkoutDetailScreen() {
   if (!w) {
     return (
       <Screen>
-        <Text style={{ color: t.text }}>{workout.error ?? 'Workout not found.'}</Text>
-        <Pressable onPress={() => router.back()} style={{ marginTop: spacing.lg }}>
-          <Text style={{ color: t.brand, fontWeight: '600' }}>Go back</Text>
-        </Pressable>
+        <BackButton onPress={() => router.back()} />
+        <EmptyState icon="alert-circle-outline" title="Workout not found" message={workout.error ?? 'It may have been removed.'} />
       </Screen>
     );
   }
@@ -84,20 +90,19 @@ export default function WorkoutDetailScreen() {
   const list = exercises.data ?? [];
   const doneCount = list.filter((e) => done[e.id]).length;
   const allDone = list.length > 0 && doneCount === list.length;
+  const totalSets = list.reduce((sum, e) => sum + e.sets, 0);
 
   async function toggle(we: (typeof list)[number]) {
     if (!sessionId) return;
     const next = !done[we.id];
-
     setDone((prev) => ({ ...prev, [we.id]: next }));
     setSaving(we.id);
     setError(null);
-
     try {
       await setExerciseCompleted(sessionId, we, next);
     } catch (e) {
-      // Put the tick back where it was; pretending the write worked would show
-      // the member a finished workout their coach never receives.
+      // Put the tick back: pretending the write worked would show the member a
+      // finished workout their coach never receives.
       setDone((prev) => ({ ...prev, [we.id]: !next }));
       setError(e instanceof Error ? e.message : String(e));
     } finally {
@@ -105,155 +110,197 @@ export default function WorkoutDetailScreen() {
     }
   }
 
-  return (
-    <Screen>
-      <Pressable
-        onPress={() => router.back()}
-        style={{ flexDirection: 'row', alignItems: 'center', marginBottom: spacing.lg }}
-      >
-        <Ionicons name="chevron-back" size={22} color={t.textMuted} />
-        <Text style={{ color: t.textMuted, fontSize: 15 }}>Back</Text>
-      </Pressable>
-
-      <Text style={{ color: t.text, fontSize: 28, fontWeight: '700', letterSpacing: -0.6 }}>
-        {w.name}
-      </Text>
-      {w.goal ? (
-        <Text style={{ color: t.textMuted, fontSize: 15, marginTop: spacing.xs }}>{w.goal}</Text>
-      ) : null}
-
-      <View style={{ flexDirection: 'row', gap: spacing.sm, marginTop: spacing.md, flexWrap: 'wrap' }}>
-        <Badge label={w.type} color={t.brand} />
-        <Badge label={w.difficulty} color={t.blue} />
-        {w.duration_minutes ? (
-          <Badge label={`${w.duration_minutes} min`} color={t.textMuted} />
-        ) : null}
-        {allDone ? <Badge label="Completed" color={t.green} /> : null}
+  const header = (
+    <View style={{ marginBottom: spacing.xl }}>
+      <BackButton onPress={() => (router.canGoBack() ? router.back() : router.replace('/fitness'))} />
+      <View style={{ flexDirection: 'row', gap: spacing.sm, marginTop: spacing.xl }}>
+        <Chip label={w.type} color={palette.volt} />
+        <Chip label={w.difficulty} />
       </View>
-
-      {w.target_muscles.length ? (
-        <Text style={{ color: t.textFaint, fontSize: 13, marginTop: spacing.md }}>
-          Targets: {w.target_muscles.join(', ')}
-        </Text>
+      <Txt variant={wide ? 'display' : 'title'} style={{ marginTop: spacing.md }}>
+        {w.name}
+      </Txt>
+      {w.goal ? (
+        <Txt color={palette.textMuted} style={{ marginTop: spacing.xs }}>
+          {w.goal}
+        </Txt>
       ) : null}
+      <View style={{ flexDirection: 'row', gap: spacing.xxl, marginTop: spacing.xl }}>
+        <Metric value={list.length} label="Exercises" />
+        <Metric value={totalSets} label="Total sets" />
+        {w.duration_minutes ? <Metric value={w.duration_minutes} unit="min" label="Duration" /> : null}
+      </View>
+    </View>
+  );
 
-      {list.length > 0 ? (
-        <View style={{ marginTop: spacing.xl }}>
-          <View style={{ flexDirection: 'row', justifyContent: 'space-between', marginBottom: 6 }}>
-            <Text style={{ color: t.textMuted, fontSize: 13 }}>
-              {allDone ? 'Workout complete' : 'Progress'}
-            </Text>
-            <Text style={{ color: t.text, fontSize: 13, fontWeight: '600' }}>
-              {doneCount} / {list.length}
-            </Text>
-          </View>
-          <ProgressBar value={doneCount} max={list.length} color={allDone ? t.green : t.brand} />
-        </View>
-      ) : null}
+  const exerciseList =
+    list.length === 0 ? (
+      <EmptyState icon="barbell-outline" title="No exercises yet" message="Your coach has not added any movements." />
+    ) : (
+      <View style={{ gap: spacing.md }}>
+        {list.map((we, i) => {
+          const ex = we.exercise;
+          const isDone = !!done[we.id];
+          return (
+            <Card key={we.id} style={{ opacity: isDone ? 0.62 : 1 }}>
+              <View style={{ flexDirection: 'row', gap: spacing.lg, alignItems: 'flex-start' }}>
+                <View
+                  style={{
+                    width: 30,
+                    height: 30,
+                    borderRadius: 15,
+                    backgroundColor: palette.surfaceRaised,
+                    alignItems: 'center',
+                    justifyContent: 'center',
+                    marginTop: 2,
+                  }}
+                >
+                  <Txt variant="caption" style={{ fontFamily: font.bold }}>
+                    {i + 1}
+                  </Txt>
+                </View>
 
-      <SectionTitle>Exercises</SectionTitle>
-
-      {list.length === 0 ? (
-        <EmptyState
-          title="No exercises yet"
-          message="Your coach has not added any movements to this programme."
-        />
-      ) : (
-        <View style={{ gap: spacing.sm }}>
-          {list.map((we, i) => {
-            const ex = we.exercise;
-            const isDone = !!done[we.id];
-            return (
-              <Card key={we.id}>
-                <View style={{ flexDirection: 'row', gap: spacing.md }}>
-                  <Pressable
-                    hitSlop={8}
-                    disabled={!sessionId || saving === we.id}
-                    onPress={() => toggle(we)}
-                    accessibilityRole="checkbox"
-                    accessibilityState={{ checked: isDone }}
-                    accessibilityLabel={`${ex?.name ?? 'Exercise'}, ${isDone ? 'done' : 'not done'}`}
+                <View style={{ flex: 1, minWidth: 0 }}>
+                  <Txt
+                    variant="heading"
+                    style={{ textDecorationLine: isDone ? 'line-through' : 'none' }}
                   >
-                    {saving === we.id ? (
-                      <ActivityIndicator size="small" color={t.brand} />
-                    ) : (
-                      <Ionicons
-                        name={isDone ? 'checkmark-circle' : 'ellipse-outline'}
-                        size={24}
-                        color={isDone ? t.green : t.textFaint}
-                      />
-                    )}
-                  </Pressable>
+                    {ex?.name ?? 'Exercise'}
+                  </Txt>
+                  <Txt variant="label" color={palette.volt} style={{ marginTop: 4 }}>
+                    {we.sets} × {we.reps} · {we.rest_seconds}s rest
+                  </Txt>
+                  {ex?.muscle_group || ex?.equipment ? (
+                    <Txt variant="caption" color={palette.textMuted} style={{ marginTop: 4 }}>
+                      {[ex?.muscle_group, ex?.equipment].filter(Boolean).join(' · ')}
+                    </Txt>
+                  ) : null}
 
-                  <View style={{ flex: 1 }}>
-                    <Text
+                  {we.notes ? (
+                    <View
                       style={{
-                        color: isDone ? t.textMuted : t.text,
-                        fontSize: 16,
-                        fontWeight: '600',
-                        textDecorationLine: isDone ? 'line-through' : 'none',
+                        marginTop: spacing.md,
+                        backgroundColor: palette.voltSoft,
+                        borderRadius: radius.md,
+                        padding: spacing.md,
+                        flexDirection: 'row',
+                        gap: spacing.sm,
                       }}
                     >
-                      {i + 1}. {ex?.name ?? 'Exercise'}
-                    </Text>
-                    <Text style={{ color: t.brand, fontSize: 14, fontWeight: '600', marginTop: 4 }}>
-                      {we.sets} sets × {we.reps} reps · {we.rest_seconds}s rest
-                    </Text>
-                    {ex?.muscle_group ? (
-                      <View style={{ marginTop: spacing.sm, flexDirection: 'row' }}>
-                        <Badge label={ex.muscle_group} color={t.blue} />
-                      </View>
-                    ) : null}
-                    {we.notes ? (
-                      <Text style={{ color: t.text, fontSize: 13, marginTop: spacing.sm }}>
+                      <Ionicons name="chatbubble-ellipses" size={15} color={palette.volt} style={{ marginTop: 2 }} />
+                      <Txt variant="label" style={{ flex: 1 }}>
                         {we.notes}
-                      </Text>
-                    ) : null}
-                    {ex?.coaching_cues ? (
-                      <Text
-                        style={{
-                          color: t.textFaint,
-                          fontSize: 13,
-                          lineHeight: 19,
-                          marginTop: spacing.sm,
-                        }}
-                      >
-                        {ex.coaching_cues}
-                      </Text>
-                    ) : null}
-                  </View>
-                </View>
-              </Card>
-            );
-          })}
-        </View>
-      )}
+                      </Txt>
+                    </View>
+                  ) : null}
 
-      {allDone ? (
+                  {ex?.coaching_cues && !isDone ? (
+                    <View style={{ flexDirection: 'row', gap: spacing.sm, marginTop: spacing.md }}>
+                      <Ionicons name="bulb-outline" size={15} color={palette.sun} style={{ marginTop: 2 }} />
+                      <Txt variant="caption" color={palette.textMuted} style={{ flex: 1, lineHeight: 18 }}>
+                        {ex.coaching_cues}
+                      </Txt>
+                    </View>
+                  ) : null}
+                </View>
+
+                <CheckCircle
+                  done={isDone}
+                  busy={saving === we.id}
+                  onPress={sessionId ? () => toggle(we) : undefined}
+                  label={`${ex?.name ?? 'Exercise'}, ${isDone ? 'done' : 'not done'}`}
+                />
+              </View>
+            </Card>
+          );
+        })}
+      </View>
+    );
+
+  const summary = (
+    <Card style={{ padding: spacing.xl, alignItems: 'center' }}>
+      <Ring value={doneCount} max={Math.max(list.length, 1)} size={132} stroke={11}>
+        <Txt variant="number" style={{ fontSize: 34, lineHeight: 38 }}>
+          {doneCount}/{list.length}
+        </Txt>
+        <Txt variant="caption" color={palette.textMuted}>
+          exercises
+        </Txt>
+      </Ring>
+      <Txt variant="heading" style={{ marginTop: spacing.xl, textAlign: 'center' }}>
+        {allDone ? 'Workout complete' : doneCount === 0 ? 'Ready when you are' : 'Keep going'}
+      </Txt>
+      <Txt variant="caption" color={palette.textMuted} style={{ marginTop: 4, textAlign: 'center' }}>
+        {allDone
+          ? 'Your coach can see this straight away.'
+          : 'Tick each exercise as you finish it. Progress saves as you go.'}
+      </Txt>
+    </Card>
+  );
+
+  if (wide) {
+    return (
+      <Screen>
+        {header}
+        <Columns ratio={[3, 2]}>
+          <View>{exerciseList}</View>
+          {summary}
+        </Columns>
+        {error ? <ErrorText>Could not save: {error}</ErrorText> : null}
+      </Screen>
+    );
+  }
+
+  return (
+    <View style={{ flex: 1, backgroundColor: palette.bg }}>
+      <Screen>
+        {header}
+        {exerciseList}
+        {allDone ? (
+          <Card highlight style={{ marginTop: spacing.lg, alignItems: 'center', padding: spacing.xl }}>
+            <Ionicons name="trophy" size={30} color={palette.volt} />
+            <Txt variant="heading" style={{ marginTop: spacing.md }}>
+              Workout complete
+            </Txt>
+            <Txt variant="caption" color={palette.textMuted} style={{ marginTop: 4 }}>
+              Your coach can see this straight away.
+            </Txt>
+            <Button
+              label="Back to training"
+              variant="secondary"
+              size="sm"
+              onPress={() => router.replace('/fitness')}
+              style={{ marginTop: spacing.lg }}
+            />
+          </Card>
+        ) : null}
+        {error ? <ErrorText>Could not save: {error}</ErrorText> : null}
+      </Screen>
+
+      {list.length > 0 ? (
         <View
           style={{
-            marginTop: spacing.xl,
-            backgroundColor: t.green + '1A',
-            borderRadius: radius.lg,
-            padding: spacing.lg,
-            alignItems: 'center',
+            position: 'absolute',
+            left: 0,
+            right: 0,
+            bottom: 0,
+            backgroundColor: palette.bg,
+            borderTopWidth: 1,
+            borderTopColor: palette.border,
+            paddingHorizontal: 20,
+            paddingTop: spacing.md,
+            paddingBottom: Math.max(insets.bottom, spacing.lg),
           }}
         >
-          <Ionicons name="checkmark-circle" size={28} color={t.green} />
-          <Text style={{ color: t.text, fontSize: 16, fontWeight: '700', marginTop: spacing.sm }}>
-            Workout complete
-          </Text>
-          <Text style={{ color: t.textMuted, fontSize: 13, marginTop: 2, textAlign: 'center' }}>
-            Your coach can see this straight away.
-          </Text>
+          <View style={{ flexDirection: 'row', justifyContent: 'space-between', marginBottom: spacing.sm }}>
+            <Txt variant="label">{allDone ? 'All done' : 'Progress'}</Txt>
+            <Txt variant="label" color={palette.textMuted}>
+              {doneCount} / {list.length}
+            </Txt>
+          </View>
+          <ProgressBar value={doneCount} max={list.length} height={8} />
         </View>
       ) : null}
-
-      {error ? (
-        <Text style={{ color: t.red, marginTop: spacing.lg, fontSize: 13 }}>
-          Could not save: {error}
-        </Text>
-      ) : null}
-    </Screen>
+    </View>
   );
 }
